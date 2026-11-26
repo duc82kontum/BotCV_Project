@@ -1,4 +1,4 @@
-import React, { useContext } from 'react'
+import React, { useContext, useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AppContext } from '../context/AppContext'
 import { Sparkles, Globe } from 'lucide-react'
@@ -8,7 +8,24 @@ const Navbar = ({ setShowLogin }) => {
   const navigate = useNavigate()
 
   // Lấy các dữ liệu cần thiết từ Context
-  const { token, userData, role, logout, applyCount, savedCount, lang, toggleLanguage, t } = useContext(AppContext)
+  const { backendUrl, token, userData, role, logout, applyCount, savedCount, lang, toggleLanguage, t } = useContext(AppContext)
+  const [imgError, setImgError] = useState(false)
+
+  useEffect(() => {
+    setImgError(false)
+  }, [userData?.image, userData?.profile?.logo, userData?.profile?.image])
+
+  // Lấy URL ảnh đại diện nếu có
+  const getAvatarUrl = () => {
+    const rawPath = userData?.image || userData?.profile?.logo || userData?.profile?.image;
+    if (!rawPath || typeof rawPath !== 'string' || rawPath.trim() === '') return null;
+    if (rawPath.startsWith('http')) return rawPath;
+    if (rawPath.includes('C:')) return null;
+    const cleanPath = rawPath.replace(/\\/g, '/');
+    return cleanPath.startsWith('/') ? `${backendUrl}${cleanPath}` : `${backendUrl}/${cleanPath}`;
+  };
+
+  const avatarUrl = getAvatarUrl();
 
   // Hàm lấy chữ cái đầu tiên của tên người dùng
   const getUserInitial = () => {
@@ -106,9 +123,18 @@ const Navbar = ({ setShowLogin }) => {
 
                 {/* 3. AVATAR & DROPDOWN MENU CHUNG */}
                 <div className='group relative flex items-center gap-2 cursor-pointer'>
-                  <div className='w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-sm shadow-sm'>
-                    {getUserInitial()}
-                  </div>
+                  {avatarUrl && !imgError ? (
+                    <img
+                      src={avatarUrl}
+                      alt={userData.fullName || userData.name || 'Avatar'}
+                      onError={() => setImgError(true)}
+                      className='w-9 h-9 rounded-full object-cover border-2 border-blue-100 shadow-sm'
+                    />
+                  ) : (
+                    <div className='w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-sm shadow-sm'>
+                      {getUserInitial()}
+                    </div>
+                  )}
 
                   <div className='hidden sm:block'>
                     <p className='text-[10px] text-gray-400 font-bold leading-none uppercase'>{role}</p>
