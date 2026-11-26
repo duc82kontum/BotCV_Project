@@ -2,8 +2,9 @@ import React, { useContext, useState, useEffect } from 'react';
 import { AppContext } from '../context/AppContext';
 import axios from 'axios';
 import { toast } from 'react-toastify';
-import { User, Phone, MapPin, GraduationCap, Briefcase, Award, FileText, UploadCloud, Mail } from 'lucide-react';
+import { User, Phone, MapPin, GraduationCap, Briefcase, Award, FileText, UploadCloud, Mail, Sparkles, Lock, KeyRound } from 'lucide-react';
 import BackButton from '../components/BackButton'; 
+import CVParsingModal from '../components/CVParsingModal';
 
 const Profile = () => {
     const { backendUrl, token, userData, setUserData } = useContext(AppContext);
@@ -12,6 +13,49 @@ const Profile = () => {
     // State quản lý file upload
     const [cvFile, setCvFile] = useState(null); 
     const [imageFile, setImageFile] = useState(null); // State mới cho Avatar
+
+    // State cho AI CV Parsing
+    const [parsingLoading, setParsingLoading] = useState(false);
+    const [parsedData, setParsedData] = useState(null);
+    const [showParseModal, setShowParseModal] = useState(false);
+
+    // State cho Đổi mật khẩu
+    const [pwdData, setPwdData] = useState({ oldPassword: '', newPassword: '', confirmNewPassword: '' });
+    const [pwdLoading, setPwdLoading] = useState(false);
+    const [showPwdForm, setShowPwdForm] = useState(false);
+
+    const handleChangePassword = async (e) => {
+        e.preventDefault();
+        if (pwdData.newPassword !== pwdData.confirmNewPassword) {
+            return toast.error("Mật khẩu mới và xác nhận mật khẩu không khớp!");
+        }
+        if (pwdData.newPassword.length < 6) {
+            return toast.error("Mật khẩu mới phải có ít nhất 6 ký tự!");
+        }
+
+        setPwdLoading(true);
+        try {
+            const { data } = await axios.put(`${backendUrl}/api/user/change-password`, {
+                oldPassword: pwdData.oldPassword,
+                newPassword: pwdData.newPassword
+            }, {
+                headers: { token }
+            });
+
+            if (data.success) {
+                toast.success("Đổi mật khẩu thành công!");
+                setPwdData({ oldPassword: '', newPassword: '', confirmNewPassword: '' });
+                setShowPwdForm(false);
+            } else {
+                toast.error(data.message);
+            }
+        } catch (error) {
+            console.error("Lỗi đổi mật khẩu:", error);
+            toast.error(error.response?.data?.message || "Không thể đổi mật khẩu");
+        } finally {
+            setPwdLoading(false);
+        }
+    };
 
     // Khởi tạo state khớp với Schema
     const [formData, setFormData] = useState({
@@ -32,6 +76,62 @@ const Profile = () => {
             });
         }
     }, [userData]);
+
+    // Xử lý AI Bóc tách CV
+    const handleParseCV = async () => {
+        if (!cvFile && !userData?.cvUrl) {
+            return toast.warning("Vui lòng chọn file CV hoặc đảm bảo bạn đã có CV trên hệ thống để bóc tách!");
+        }
+
+        setParsingLoading(true);
+        try {
+            let res;
+            if (cvFile) {
+                const fData = new FormData();
+                fData.append('cvFile', cvFile);
+                res = await axios.post(`${backendUrl}/api/ai/parse-cv`, fData);
+            } else {
+                res = await axios.post(`${backendUrl}/api/ai/parse-cv`, { cvUrl: userData.cvUrl });
+            }
+
+            if (res.data.success) {
+                setParsedData(res.data.parsedData);
+                setShowParseModal(true);
+                toast.success("Bóc tách thông tin CV thành công!");
+            } else {
+                toast.error(res.data.message || "Không thể bóc tách CV");
+            }
+        } catch (err) {
+            console.error(err);
+            toast.error(err.response?.data?.message || "Lỗi khi bóc tách CV bằng AI");
+        } finally {
+            setParsingLoading(false);
+        }
+    };
+
+    // Áp dụng dữ liệu bóc tách vào Form
+    const handleApplyParsedToForm = (data) => {
+        if (!data) return;
+
+        const newName = (data.personal_info?.name && data.personal_info.name !== "Ứng viên BotCV") ? data.personal_info.name : formData.name;
+        const newPhone = data.personal_info?.phone || formData.phone;
+        const newAddress = data.personal_info?.address || formData.address;
+        const newDegree = data.education?.degree || formData.degree || "Cử nhân";
+        const newField = data.education?.major || formData.field || "Công nghệ thông tin";
+        const newLevel = data.experience_years ? `Senior (${data.experience_years} năm kinh nghiệm)` : (data.experience_level || formData.level);
+
+        setFormData(prev => ({
+            ...prev,
+            name: newName,
+            phone: newPhone,
+            address: newAddress,
+            degree: newDegree,
+            field: newField,
+            level: newLevel
+        }));
+
+        toast.success(`✨ Đã tự động điền: ${newName} | ${newAddress} | ${newField}`);
+    };
 
     const onUpdate = async (e) => {
         e.preventDefault();
@@ -134,6 +234,19 @@ const Profile = () => {
                                 Xem CV hiện tại của bạn
                             </a>
                         )}
+
+                        {/* Nút Bóc tách CV bằng AI */}
+                        {(cvFile || userData?.cvUrl) && (
+                            <button
+                                type="button"
+                                onClick={handleParseCV}
+                                disabled={parsingLoading}
+                                className="mt-4 w-full py-2.5 px-4 bg-linear-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-md active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50"
+                            >
+                                <Sparkles size={15} className={parsingLoading ? "animate-spin" : "animate-pulse"} />
+                                {parsingLoading ? "Đang phân tích CV..." : "✨ AI Bóc tách CV & Điền tự động"}
+                            </button>
+                        )}
                     </div>
 
                     <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 space-y-5">
@@ -153,6 +266,79 @@ const Profile = () => {
                                 value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} placeholder="09xx xxx xxx" required />
                             </div>
                         </div>
+                    </div>
+
+                    {/* KHU VỰC ĐỔI MẬT KHẨU BẢO MẬT */}
+                    <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
+                        <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center gap-2">
+                                <KeyRound size={18} className="text-blue-600" />
+                                <h4 className="text-xs font-black text-gray-800 uppercase tracking-wider">Đổi mật khẩu</h4>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowPwdForm(!showPwdForm)}
+                                className="text-xs text-blue-600 hover:text-blue-700 font-bold hover:underline"
+                            >
+                                {showPwdForm ? "Thu gọn" : "Thay đổi"}
+                            </button>
+                        </div>
+
+                        {showPwdForm ? (
+                            <div className="space-y-3.5 pt-2 border-t border-gray-50 animate-in fade-in duration-200">
+                                <div>
+                                    <label className="text-[10px] font-bold text-gray-500 mb-1 block uppercase">Mật khẩu hiện tại</label>
+                                    <div className="relative">
+                                        <Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                        <input
+                                            type="password"
+                                            value={pwdData.oldPassword}
+                                            onChange={e => setPwdData({ ...pwdData, oldPassword: e.target.value })}
+                                            placeholder="Nhập mật khẩu cũ"
+                                            className="w-full pl-9 pr-3 py-2.5 bg-gray-50 border border-gray-200 focus:border-blue-500 rounded-xl text-xs outline-none"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-bold text-gray-500 mb-1 block uppercase">Mật khẩu mới</label>
+                                    <div className="relative">
+                                        <Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                        <input
+                                            type="password"
+                                            value={pwdData.newPassword}
+                                            onChange={e => setPwdData({ ...pwdData, newPassword: e.target.value })}
+                                            placeholder="Ít nhất 6 ký tự"
+                                            className="w-full pl-9 pr-3 py-2.5 bg-gray-50 border border-gray-200 focus:border-blue-500 rounded-xl text-xs outline-none"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-bold text-gray-500 mb-1 block uppercase">Xác nhận mật khẩu mới</label>
+                                    <div className="relative">
+                                        <Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                        <input
+                                            type="password"
+                                            value={pwdData.confirmNewPassword}
+                                            onChange={e => setPwdData({ ...pwdData, confirmNewPassword: e.target.value })}
+                                            placeholder="Nhập lại mật khẩu mới"
+                                            className="w-full pl-9 pr-3 py-2.5 bg-gray-50 border border-gray-200 focus:border-blue-500 rounded-xl text-xs outline-none"
+                                        />
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleChangePassword}
+                                    disabled={pwdLoading}
+                                    className="w-full mt-2 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95 disabled:opacity-50"
+                                >
+                                    {pwdLoading ? "Đang xử lý..." : "Cập nhật mật khẩu"}
+                                </button>
+                            </div>
+                        ) : (
+                            <p className="text-xs text-gray-400 leading-relaxed">
+                                Để bảo vệ tài khoản, hãy sử dụng mật khẩu mạnh với ít nhất 6 ký tự.
+                            </p>
+                        )}
                     </div>
                 </div>
 
@@ -232,6 +418,14 @@ const Profile = () => {
                 </div>
 
             </form>
+
+            {/* Modal hiển thị chi tiết dữ liệu bóc tách CV */}
+            <CVParsingModal
+                isOpen={showParseModal}
+                onClose={() => setShowParseModal(false)}
+                data={parsedData}
+                onApplyToForm={handleApplyParsedToForm}
+            />
         </div>
     );
 };

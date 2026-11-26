@@ -1,6 +1,8 @@
 import { createContext, useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "react-toastify";
+import { io } from "socket.io-client";
+import { translations } from "../data/translations";
 
 export const AppContext = createContext();
 
@@ -11,9 +13,22 @@ export const AppContextProvider = (props) => {
     const [token, setToken] = useState(localStorage.getItem('token') || '');
     const [role, setRole] = useState(localStorage.getItem('role') || ''); 
     const [userData, setUserData] = useState(null);
+    const [lang, setLang] = useState(localStorage.getItem('lang') || 'vi');
+
+    const toggleLanguage = () => {
+        const nextLang = lang === 'vi' ? 'en' : 'vi';
+        setLang(nextLang);
+        localStorage.setItem('lang', nextLang);
+    };
+
+    const t = translations[lang] || translations.vi;
     
     const [applyCount, setApplyCount] = useState(0);
     const [savedCount, setSavedCount] = useState(0);
+
+    // STATE HỆ THỐNG THÔNG BÁO (NOTIFICATION SYSTEM)
+    const [notifications, setNotifications] = useState([]);
+    const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
 
     // 2. Hàm lấy số lượng đơn ứng tuyển (chỉ cho User)
     const fetchApplyCount = async () => {
@@ -51,6 +66,73 @@ export const AppContextProvider = (props) => {
         }
     };
 
+    // 3.1. HÀM LẤY DANH SÁCH THÔNG BÁO
+    const fetchNotifications = async () => {
+        if (!token || role !== 'user') {
+            setNotifications([]);
+            setUnreadNotificationsCount(0);
+            return;
+        }
+        try {
+            const { data } = await axios.get(backendUrl + '/api/notifications', {
+                headers: { token }
+            });
+            if (data.success) {
+                setNotifications(data.notifications || []);
+                setUnreadNotificationsCount(data.unreadCount || 0);
+            }
+        } catch (error) {
+            console.error("Lỗi lấy thông báo:", error.message);
+        }
+    };
+
+    // 3.2. ĐÁNH DẤU 1 THÔNG BÁO ĐÃ ĐỌC
+    const markNotificationAsRead = async (id) => {
+        try {
+            const { data } = await axios.put(`${backendUrl}/api/notifications/read/${id}`, {}, {
+                headers: { token }
+            });
+            if (data.success) {
+                setNotifications(prev => prev.map(n => n._id === id ? { ...n, isRead: true } : n));
+                setUnreadNotificationsCount(data.unreadCount);
+            }
+        } catch (error) {
+            console.error("Lỗi đánh dấu thông báo đã đọc:", error.message);
+        }
+    };
+
+    // 3.3. ĐÁNH DẤU TẤT CẢ THÔNG BÁO ĐÃ ĐỌC
+    const markAllNotificationsAsRead = async () => {
+        try {
+            const { data } = await axios.put(`${backendUrl}/api/notifications/read-all`, {}, {
+                headers: { token }
+            });
+            if (data.success) {
+                setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
+                setUnreadNotificationsCount(0);
+                toast.success("Đã đánh dấu tất cả là đã đọc");
+            }
+        } catch (error) {
+            console.error("Lỗi đánh dấu tất cả đã đọc:", error.message);
+        }
+    };
+
+    // 3.4. XÓA 1 THÔNG BÁO
+    const deleteNotification = async (id) => {
+        try {
+            const { data } = await axios.delete(`${backendUrl}/api/notifications/${id}`, {
+                headers: { token }
+            });
+            if (data.success) {
+                setNotifications(prev => prev.filter(n => n._id !== id));
+                setUnreadNotificationsCount(data.unreadCount);
+                toast.success("Đã xóa thông báo");
+            }
+        } catch (error) {
+            console.error("Lỗi xóa thông báo:", error.message);
+        }
+    };
+
     // 4. QUAN TRỌNG: Hàm nạp lại Profile khi Reload trang
     const loadUserProfileData = async () => {
         if (!token || !role) return;
@@ -84,6 +166,8 @@ export const AppContextProvider = (props) => {
         setUserData(null);
         setApplyCount(0);
         setSavedCount(0);
+        setNotifications([]);
+        setUnreadNotificationsCount(0);
         localStorage.removeItem('token');
         localStorage.removeItem('role');
         toast.info("Phiên làm việc đã kết thúc");
@@ -108,19 +192,58 @@ export const AppContextProvider = (props) => {
             if (role === 'user') {
                 fetchApplyCount();
                 fetchSavedCount();
+                fetchNotifications();
             }
         }
     }, [token, role]);
+
+    // 8. KẾT NỐI REALTIME SOCKET.IO CHO THÔNG BÁO
+    useEffect(() => {
+        let socket = null;
+        const currentUserId = userData?._id || userData?.id;
+
+        if (token && role === 'user' && currentUserId) {
+            socket = io(backendUrl, {
+                transports: ['websocket', 'polling']
+            });
+
+            socket.on('connect', () => {
+                socket.emit('join', currentUserId);
+            });
+
+            socket.on('new_notification', (newNoti) => {
+                setNotifications(prev => [newNoti, ...prev]);
+                setUnreadNotificationsCount(prev => prev + 1);
+                toast.info(`🔔 ${newNoti.title}: ${newNoti.message}`, {
+                    position: "top-right",
+                    autoClose: 6000
+                });
+            });
+        }
+
+        return () => {
+            if (socket) {
+                socket.disconnect();
+            }
+        };
+    }, [token, role, userData, backendUrl]);
 
     const value = {
         backendUrl,
         token, setToken,
         role, setRole,
         userData, setUserData,
+        lang, setLang, toggleLanguage, t,
         applyCount, setApplyCount,
         savedCount, setSavedCount,
+        notifications, setNotifications,
+        unreadNotificationsCount, setUnreadNotificationsCount,
         fetchApplyCount,
         fetchSavedCount,
+        fetchNotifications,
+        markNotificationAsRead,
+        markAllNotificationsAsRead,
+        deleteNotification,
         loadUserProfileData,
         logout
     };

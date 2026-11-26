@@ -7,16 +7,22 @@ import {
     toggleSaveJob, 
     checkSavedStatus, 
     getSavedJobs,
-    getAllUsers 
+    getAllUsers,
+    changePassword,
+    forgotPassword,
+    resetPassword
 } from "../controllers/UserController.js";
 import authUser from "../middleware/authMiddleware.js";
 import upload from "../middleware/uploadMiddleware.js";
 
 const userRouter = express.Router();
 
-// 1. AUTHENTICATION (Đăng ký & Đăng nhập)
+// 1. AUTHENTICATION (Đăng ký, Đăng nhập, Quên mật khẩu, Đổi mật khẩu)
 userRouter.post("/register", registerUser);
 userRouter.post("/login", loginUser);
+userRouter.post("/forgot-password", forgotPassword);
+userRouter.post("/reset-password", resetPassword);
+userRouter.put("/change-password", authUser, changePassword);
 
 // 2. PROFILE (Thông tin cá nhân & Cập nhật hồ sơ kèm CV và Avatar)
 userRouter.get("/get-profile", authUser, getProfileUser);

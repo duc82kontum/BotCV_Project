@@ -1,5 +1,6 @@
 import Apply from "../models/ApplyModel.js";
 import Job from "../models/JobModel.js";
+import { createAndSendNotification } from "../services/notificationService.js";
 
 // ==========================================
 // --- CHỨC NĂNG DÀNH CHO ỨNG VIÊN (USER) ---
@@ -29,6 +30,15 @@ export const applyForJob = async (req, res) => {
 
         await newApply.save();
         
+        // Gửi thông báo tự động cho ứng viên
+        await createAndSendNotification({
+            userId,
+            type: "apply",
+            title: "Ứng tuyển thành công! 🎉",
+            message: `Hồ sơ của bạn đã được nộp thành công cho vị trí "${job.title}". Vui lòng chờ nhà tuyển dụng phản hồi.`,
+            link: "/applications"
+        });
+
         res.status(200).json({ success: true, message: "Ứng tuyển thành công!" });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -115,9 +125,24 @@ export const updateApplicationStatus = async (req, res) => {
             id, 
             { status },
             { new: true }
-        );
+        ).populate('jobId', 'title');
 
         if (!application) return res.status(404).json({ success: false, message: "Không tìm thấy hồ sơ!" });
+
+        // Gửi thông báo tự động cập nhật trạng thái tới ứng viên
+        const jobTitle = application.jobId?.title || "công việc đã ứng tuyển";
+        let statusEmoji = "📋";
+        if (status.includes("phỏng vấn") || status.includes("Duyệt")) statusEmoji = "🎉";
+        else if (status.includes("Từ chối")) statusEmoji = "ℹ️";
+        else if (status.includes("Đã xem")) statusEmoji = "👀";
+
+        await createAndSendNotification({
+            userId: application.userId,
+            type: "status_update",
+            title: `${statusEmoji} Cập nhật trạng thái ứng tuyển`,
+            message: `Hồ sơ cho vị trí "${jobTitle}" đã được chuyển sang trạng thái: "${status}".`,
+            link: "/applications"
+        });
 
         res.status(200).json({ success: true, message: "Cập nhật thành công!", application });
     } catch (error) {

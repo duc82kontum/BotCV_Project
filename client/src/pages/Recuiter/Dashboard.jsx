@@ -1,6 +1,6 @@
 import React, { useContext } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, FilePlus, Briefcase, Home, LogOut } from 'lucide-react'; 
+import { LayoutDashboard, Users, FilePlus, Briefcase, LogOut } from 'lucide-react'; 
 import { AppContext } from '../../context/AppContext'; 
 
 const Dashboard = () => {
@@ -21,10 +21,6 @@ const Dashboard = () => {
     window.location.reload();
   };
 
-  const goToHome = () => {
-    navigate('/');
-  };
-
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col md:flex-row">
       
@@ -33,7 +29,7 @@ const Dashboard = () => {
         
         <div className="p-6">
             {/* Logo hoặc Tên Dashboard */}
-            <div onClick={goToHome} className="flex items-center gap-2 mb-8 cursor-pointer">
+            <div onClick={() => navigate('/dashboard')} className="flex items-center gap-2 mb-8 cursor-pointer">
                 <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white font-bold">B</div>
                 <span className="text-xl font-black text-gray-800 tracking-tighter">DASHBOARD</span>
             </div>
@@ -81,13 +77,6 @@ const Dashboard = () => {
 
         {/* Phần tiện ích phía dưới cùng của Sidebar */}
         <div className="p-4 border-t border-gray-100 space-y-2">
-            <button 
-                onClick={goToHome} 
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-gray-600 hover:bg-green-50 hover:text-green-600 font-bold transition-all"
-            >
-                <Home size={20} /> <span className="hidden md:inline">Về trang chủ</span>
-            </button>
-            
             <button 
                 onClick={handleLogout} 
                 className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-gray-600 hover:bg-red-50 hover:text-red-600 font-bold transition-all"

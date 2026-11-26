@@ -1,22 +1,22 @@
-import React from 'react';
-import { Briefcase, MapPin, DollarSign, Calendar, Clock } from 'lucide-react';
+import React, { useContext } from 'react';
+import { Briefcase, MapPin, DollarSign, Calendar, Clock, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { AppContext } from '../context/AppContext';
 
 const JobCard = ({ job }) => {
+  const { t } = useContext(AppContext);
   const navigate = useNavigate();
-  // Lấy URL Backend từ biến môi trường (linh hoạt khi deploy)
   const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
 
   const getSalaryDisplay = () => {
-    if (job.salary?.negotiable) return "Thỏa thuận";
+    if (job.salary?.negotiable) return t.jobCard.negotiable;
     if (job.salary?.min && job.salary?.max) {
       return `${job.salary.min} - ${job.salary.max} triệu`;
     }
-    return "Lương hấp dẫn";
+    return t.jobCard.attractive;
   };
 
   const getLogoUrl = () => {
-    // 1. Kiểm tra ảnh trong assets (Local)
     if (job.logoName) {
       try {
         return new URL(`../assets/logo cong ty/${job.logoName}`, import.meta.url).href;
@@ -24,100 +24,130 @@ const JobCard = ({ job }) => {
         return null;
       }
     }
-    
-    // 2. Kiểm tra ảnh từ Backend (Recruiter profile)
+
     if (job.recruiter && job.recruiter.logo) {
       const logoPath = job.recruiter.logo;
-      
-      // Nếu là link ngoài (Firebase, Cloudinary...)
       if (logoPath.startsWith('http')) return logoPath;
-      
-      // Fix lỗi ổ cứng (Nếu lỡ lưu C:/... thì bỏ qua hiển thị để khỏi lỗi vỡ ảnh)
       if (logoPath.includes('C:')) return null;
 
-      // Chuẩn hóa đường dẫn tránh dư dấu "/"
       const cleanPath = logoPath.replace(/\\/g, "/");
-      return cleanPath.startsWith('/') 
-        ? `${backendUrl}${cleanPath}` 
+      return cleanPath.startsWith('/')
+        ? `${backendUrl}${cleanPath}`
         : `${backendUrl}/${cleanPath}`;
     }
-    
+
     return null;
   };
 
   const logoUrl = getLogoUrl();
+  const companyName = job.recruiter?.companyName || 'Doanh nghiệp uy tín';
+
+  const getCompanyInitial = (name) => {
+    if (!name) return 'CV';
+    const words = name.trim().split(/\s+/);
+    if (words.length >= 2) return `${words[0][0]}${words[1][0]}`.toUpperCase();
+    return name.slice(0, 2).toUpperCase();
+  };
+
+  const getAvatarGradient = (str) => {
+    const gradients = [
+      'from-blue-600 to-indigo-600',
+      'from-emerald-500 to-teal-600',
+      'from-purple-600 to-violet-600',
+      'from-red-500 to-rose-600',
+      'from-amber-500 to-orange-600',
+      'from-cyan-500 to-blue-600',
+      'from-indigo-600 to-purple-600'
+    ];
+    let hash = 0;
+    for (let i = 0; i < (str || '').length; i++) {
+      hash = str.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    return gradients[Math.abs(hash) % gradients.length];
+  };
 
   const formatDeadline = (dateInput) => {
-    if (!dateInput) return 'N/A';
+    if (!dateInput) return 'Đang tuyển';
     const date = dateInput.$date ? new Date(dateInput.$date) : new Date(dateInput);
-    return isNaN(date.getTime()) ? 'N/A' : date.toLocaleDateString('vi-VN');
+    return isNaN(date.getTime()) ? 'Đang tuyển' : date.toLocaleDateString('vi-VN');
   };
 
   return (
-    <div 
+    <div
       onClick={() => navigate(`/apply-job/${job._id}`)}
-      className="bg-white border border-gray-100 p-6 rounded-2xl shadow-sm hover:shadow-xl hover:-translate-y-1.5 hover:border-blue-200 transition-all duration-300 cursor-pointer group relative overflow-hidden"
+      className="bg-white border border-gray-100 hover:border-blue-400 p-5 rounded-2xl shadow-xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer group flex flex-col justify-between relative overflow-hidden"
     >
-      <div className="absolute top-0 right-0 w-16 h-16 bg-blue-500/5 rounded-bl-full transform translate-x-8 -translate-y-8 group-hover:translate-x-4 group-hover:-translate-y-4 transition-transform duration-500"></div>
+      <div>
+        {/* Top bar: Company Avatar & Badges */}
+        <div className="flex items-start justify-between gap-3 mb-3.5">
+          <div className="w-13 h-13 rounded-xl bg-gray-50 flex items-center justify-center border border-gray-100 overflow-hidden shadow-2xs shrink-0 group-hover:scale-105 transition-transform">
+            {logoUrl ? (
+              <img src={logoUrl} alt={companyName} className="w-full h-full object-contain p-1" />
+            ) : (
+              <div className={`w-full h-full bg-linear-to-br ${getAvatarGradient(companyName)} text-white flex items-center justify-center font-black text-sm`}>
+                {getCompanyInitial(companyName)}
+              </div>
+            )}
+          </div>
 
-      <div className="flex items-start justify-between mb-5 relative z-10">
-        {/* LOGO: Sẽ hiện icon Briefcase nếu logoUrl trả về null (lỗi vỡ ảnh) */}
-        <div className="w-14 h-14 bg-white rounded-xl flex items-center justify-center border border-gray-100 overflow-hidden shadow-sm">
-          {logoUrl ? (
-            <img src={logoUrl} alt="Company Logo" className="w-full h-full object-contain p-1" />
-          ) : (
-            <Briefcase className="text-blue-200" size={28} />
-          )}
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {job.category && (
+              <span className="text-[10px] font-bold px-2 py-0.5 bg-blue-50 text-blue-600 rounded-md truncate max-w-[120px]">
+                {job.category}
+              </span>
+            )}
+            <span className="text-[10px] font-bold px-2 py-0.5 bg-gray-100 text-gray-600 rounded-md">
+              {job.type || 'On-site'}
+            </span>
+          </div>
         </div>
-        
-        <div className="flex flex-col items-end gap-2">
-          <span className="text-[10px] font-bold px-2 py-1 bg-blue-50 text-blue-600 rounded-lg uppercase tracking-wider">
-            {job.type || 'On-site'}
+
+        {/* Job Title */}
+        <h3 className="font-bold text-base text-gray-900 group-hover:text-blue-600 transition-colors line-clamp-1 mb-1" title={job.title}>
+          {job.title || 'Vị trí tuyển dụng'}
+        </h3>
+
+        {/* Company Name */}
+        <p className="text-gray-500 font-medium text-xs mb-3.5 truncate" title={companyName}>
+          {companyName}
+        </p>
+
+        {/* Info Grid (TopCV Style Pills) */}
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          {/* Mức lương */}
+          <span className="inline-flex items-center text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg">
+            <DollarSign size={12} className="mr-0.5 shrink-0" />
+            {getSalaryDisplay()}
           </span>
-          {job.level && (
-            <span className="text-[10px] font-bold px-2 py-1 bg-green-50 text-green-600 rounded-lg uppercase tracking-wider">
-              {job.level}
+
+          {/* Địa điểm */}
+          <span className="inline-flex items-center text-xs font-medium text-gray-600 bg-gray-50 px-2 py-1 rounded-lg truncate max-w-[140px]">
+            <MapPin size={12} className="mr-1 text-gray-400 shrink-0" />
+            <span className="truncate">{job.district || job.provinceCode || t.jobCard.nationwide}</span>
+          </span>
+
+          {/* Kinh nghiệm */}
+          {job.experiences && (
+            <span className="inline-flex items-center text-xs font-medium text-gray-500 bg-gray-50 px-2 py-1 rounded-lg">
+              <Clock size={12} className="mr-1 text-gray-400 shrink-0" />
+              <span>{job.experiences}</span>
             </span>
           )}
         </div>
       </div>
 
-      <div className="relative z-10">
-        <h3 className="font-bold text-xl text-gray-900 group-hover:text-blue-600 transition-colors line-clamp-1 mb-1">
-          {job.title || 'Vị trí chưa xác định'}
-        </h3>
-        
-        <p className="text-blue-500 font-medium text-sm mb-4 truncate">
-          {job.recruiter?.companyName || 'Đang cập nhật'}
-        </p>
+      {/* Footer bar */}
+      <div className="pt-3 border-t border-gray-50 flex items-center justify-between text-xs">
+        <span className="text-[11px] text-gray-400 flex items-center gap-1 font-medium">
+          <Calendar size={12} className="text-gray-400" />
+          {t.jobCard.deadline} {formatDeadline(job.deadline)}
+        </span>
 
-        <div className="grid grid-cols-2 gap-y-3 gap-x-2">
-          <div className="flex items-center text-gray-500 text-xs">
-            <MapPin size={14} className="mr-1.5 text-gray-400 shrink-0" />
-            <span className="truncate">{job.district || 'Liên hệ'}, {job.provinceCode || 'Toàn quốc'}</span>
-          </div>
-          
-          <div className="flex items-center text-green-600 text-xs font-bold">
-            <DollarSign size={14} className="mr-1.5 shrink-0" />
-            <span className="truncate">{getSalaryDisplay()}</span>
-          </div>
-          
-          <div className="flex items-center text-gray-500 text-xs">
-            <Clock size={14} className="mr-1.5 text-gray-400 shrink-0" />
-            <span className="truncate">{job.experiences || 'Chưa yêu cầu'}</span>
-          </div>
-          
-          <div className="flex items-center text-red-500 text-xs font-medium">
-            <Calendar size={14} className="mr-1.5 shrink-0" />
-            <span className="truncate">Hạn: {formatDeadline(job.deadline)}</span>
-          </div>
-        </div>
+        <span className="font-bold text-blue-600 group-hover:text-blue-700 flex items-center gap-1 group-hover:translate-x-1 transition-all">
+          <span>{t.jobCard.apply}</span>
+          <span>&rarr;</span>
+        </span>
       </div>
-
-      <button className="w-full mt-6 py-2.5 bg-gray-50 group-hover:bg-blue-600 group-hover:text-white text-blue-600 font-bold rounded-xl transition-all duration-300 border border-blue-50 group-hover:border-transparent flex items-center justify-center gap-2">
-        Xem chi tiết
-        <span className="group-hover:translate-x-1 transition-transform">→</span>
-      </button>
     </div>
   );
 };

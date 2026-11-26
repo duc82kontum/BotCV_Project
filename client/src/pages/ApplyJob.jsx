@@ -4,7 +4,7 @@ import {
   Dialog, DialogTitle, DialogContent, DialogActions, 
   Button, Typography, CircularProgress 
 } from "@mui/material";
-import { Clock, MapPin, Briefcase, DollarSign, Building2, CheckCircle, XCircle, Heart, Loader2 } from "lucide-react"; 
+import { Clock, MapPin, Briefcase, DollarSign, Building2, CheckCircle, XCircle, Heart, Loader2, Bot, Target, Award, GraduationCap, MapPinned, Lightbulb } from "lucide-react"; 
 import axios from "axios";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
@@ -26,6 +26,11 @@ const ApplyJob = ({ setShowLogin }) => {
   const [isApplied, setIsApplied] = useState(false); 
   const [isSaved, setIsSaved] = useState(false); 
   const [applicationId, setApplicationId] = useState(null); 
+
+  // AI Match states
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiResult, setAiResult] = useState(null);
+  const [aiError, setAiError] = useState('');
   
   const { 
     backendUrl, 
@@ -148,6 +153,54 @@ const ApplyJob = ({ setShowLogin }) => {
     return null;
   };
 
+  // === AI MATCH HANDLER ===
+  const handleAIMatch = async () => {
+    setAiLoading(true);
+    setAiError('');
+    setAiResult(null);
+    try {
+      const res = await axios.post(
+        `${backendUrl}/api/jobs/ai-match`,
+        { jobId: id },
+        { headers: { token } }
+      );
+      if (res.data.success) {
+        setAiResult(res.data);
+      } else {
+        setAiError(res.data.message || 'Không thể phân tích');
+      }
+    } catch (error) {
+      setAiError(error.response?.data?.message || 'Lỗi khi phân tích AI. Vui lòng cập nhật hồ sơ trước.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  // Helper: color by score
+  const getScoreColor = (score) => {
+    if (score >= 80) return 'text-green-600';
+    if (score >= 60) return 'text-blue-600';
+    if (score >= 40) return 'text-yellow-600';
+    return 'text-red-500';
+  };
+
+  const getScoreBg = (score) => {
+    if (score >= 80) return 'bg-green-500';
+    if (score >= 60) return 'bg-blue-500';
+    if (score >= 40) return 'bg-yellow-500';
+    return 'bg-red-500';
+  };
+
+  const getRecommendationBadge = (rec) => {
+    const map = {
+      'Rất phù hợp': 'bg-green-100 text-green-700 border-green-200',
+      'Phù hợp': 'bg-blue-100 text-blue-700 border-blue-200',
+      'Tương đối phù hợp': 'bg-yellow-100 text-yellow-700 border-yellow-200',
+      'Cần cải thiện': 'bg-red-100 text-red-700 border-red-200',
+    };
+    return map[rec] || 'bg-gray-100 text-gray-700 border-gray-200';
+  };
+
   if (loading) return (
     <div className="h-screen flex flex-col items-center justify-center gap-4">
       <CircularProgress />
@@ -259,6 +312,119 @@ const ApplyJob = ({ setShowLogin }) => {
               ))}
             </div>
           </div>
+        </div>
+
+        {/* === AI JOB MATCHING CARD === */}
+        <div className="bg-white p-6 rounded-2xl shadow-sm border">
+          <h3 className="font-bold text-gray-900 mb-4 border-b pb-2 uppercase text-sm tracking-widest flex items-center gap-2">
+            <Bot size={18} className="text-purple-600" /> AI Phân tích độ phù hợp
+          </h3>
+
+          {/* Chưa đăng nhập */}
+          {!token || role !== 'user' ? (
+            <div className="text-center py-6">
+              <Bot size={40} className="text-gray-300 mx-auto mb-3" />
+              <p className="text-gray-500 text-sm font-medium">
+                Đăng nhập tài khoản ứng viên để xem phân tích AI
+              </p>
+            </div>
+          ) : !aiResult && !aiLoading ? (
+            /* Nút phân tích */
+            <div className="text-center py-4">
+              <p className="text-gray-500 text-sm mb-4">
+                AI sẽ so sánh hồ sơ của bạn với yêu cầu công việc này
+              </p>
+              <button
+                onClick={handleAIMatch}
+                className="bg-purple-600 hover:bg-purple-700 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-md active:scale-95 flex items-center gap-2 mx-auto"
+              >
+                <Target size={18} /> Phân tích ngay
+              </button>
+              {aiError && (
+                <p className="text-red-500 text-sm mt-3 font-medium">{aiError}</p>
+              )}
+            </div>
+          ) : aiLoading ? (
+            /* Loading */
+            <div className="text-center py-8">
+              <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-600 mx-auto mb-3"></div>
+              <p className="text-gray-500 text-sm font-medium animate-pulse">
+                Đang phân tích hồ sơ...
+              </p>
+            </div>
+          ) : aiResult ? (
+            /* Kết quả AI */
+            <div className="space-y-5">
+              {/* Điểm tổng */}
+              <div className="text-center">
+                <div className={`inline-flex items-center justify-center w-24 h-24 rounded-full border-4 ${getScoreColor(aiResult.matchScore)} border-current`}>
+                  <span className="text-3xl font-black">{aiResult.matchScore}</span>
+                </div>
+                <p className="text-gray-500 text-xs mt-2 font-medium">/ 100 điểm</p>
+                <span className={`inline-block mt-2 px-4 py-1 rounded-full text-xs font-bold border ${getRecommendationBadge(aiResult.recommendation)}`}>
+                  {aiResult.recommendation}
+                </span>
+              </div>
+
+              {/* Chi tiết từng tiêu chí */}
+              <div className="space-y-3">
+                {[
+                  { key: 'degree', label: 'Bằng cấp', icon: <GraduationCap size={16} className="text-blue-500" /> },
+                  { key: 'field', label: 'Lĩnh vực', icon: <Briefcase size={16} className="text-emerald-500" /> },
+                  { key: 'level', label: 'Cấp bậc', icon: <Award size={16} className="text-purple-500" /> },
+                  { key: 'location', label: 'Địa điểm', icon: <MapPinned size={16} className="text-rose-500" /> }
+                ].map(({ key, label, icon }) => {
+                  const detail = Array.isArray(aiResult.matchDetails)
+                    ? aiResult.matchDetails.find(d => d.category === label || d.key === key)
+                    : aiResult.matchDetails?.[key];
+
+                  if (!detail) return null;
+
+                  return (
+                    <div key={key} className="space-y-1">
+                      <div className="flex justify-between items-center text-sm">
+                        <span className="text-gray-600 font-medium flex items-center gap-1.5">
+                          {icon} {label}
+                        </span>
+                        <span className="font-bold text-gray-800">{detail.score}/{detail.max}</span>
+                      </div>
+                      <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${getScoreBg(detail.max > 0 ? (detail.score / detail.max) * 100 : 0)}`}
+                          style={{ width: `${detail.max > 0 ? (detail.score / detail.max) * 100 : 0}%` }}
+                        />
+                      </div>
+                      <p className="text-xs text-gray-400">{detail.reason}</p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Gợi ý cải thiện */}
+              {aiResult.suggestions && aiResult.suggestions.length > 0 && (
+                <div className="bg-amber-50 rounded-xl p-4 border border-amber-100">
+                  <h4 className="font-bold text-amber-800 text-sm mb-2 flex items-center gap-1.5">
+                    <Lightbulb size={16} /> Gợi ý cải thiện
+                  </h4>
+                  <ul className="space-y-1.5">
+                    {aiResult.suggestions.map((s, i) => (
+                      <li key={i} className="text-xs text-amber-700 flex items-start gap-1.5">
+                        <span className="mt-0.5">•</span> {s}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Nút phân tích lại */}
+              <button
+                onClick={handleAIMatch}
+                className="w-full text-center text-sm text-purple-600 hover:text-purple-700 font-medium py-2 hover:bg-purple-50 rounded-lg transition-colors"
+              >
+                ↻ Phân tích lại
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
 

@@ -8,17 +8,21 @@ import {
     getCompanyPostedJobs,
     changeJobStatus,
     deleteJobs, 
-    updateCompanyProfile
+    updateCompanyProfile,
+    changeCompanyPassword,
+    forgotCompanyPassword,
+    resetCompanyPassword
 } from '../controllers/companyController.js';
 import { protectCompany } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
-// Tuyến đường Đăng ký doanh nghiệp mới
+// Tuyến đường Đăng ký & Đăng nhập doanh nghiệp mới
 router.post('/register', resgisterCompany);
-
-// Tuyến đường Đăng nhập doanh nghiệp
 router.post('/login', loginCompany);
+router.post('/forgot-password', forgotCompanyPassword);
+router.post('/reset-password', resetCompanyPassword);
+router.put('/change-password', protectCompany, changeCompanyPassword);
 
 // Lấy thông tin hồ sơ công ty (Cần token xác thực)
 router.get('/profile', protectCompany, getCompanyProfile);

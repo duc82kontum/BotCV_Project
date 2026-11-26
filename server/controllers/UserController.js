@@ -203,3 +203,107 @@ export const getAllUsers = async (req, res) => {
         res.json({ success: false, message: error.message });
     }
 };
+
+// 9. ĐỔI MẬT KHẨU (ĐÃ ĐĂNG NHẬP)
+export const changePassword = async (req, res) => {
+    try {
+        const userId = req.user.id || req.user;
+        const { oldPassword, newPassword } = req.body;
+
+        if (!oldPassword || !newPassword) {
+            return res.json({ success: false, message: "Vui lòng nhập đầy đủ mật khẩu cũ và mới!" });
+        }
+
+        if (newPassword.length < 6) {
+            return res.json({ success: false, message: "Mật khẩu mới phải có ít nhất 6 ký tự!" });
+        }
+
+        const user = await User.findById(userId);
+        if (!user) {
+            return res.json({ success: false, message: "Người dùng không tồn tại!" });
+        }
+
+        const isMatch = await bcrypt.compare(oldPassword, user.password);
+        if (!isMatch) {
+            return res.json({ success: false, message: "Mật khẩu hiện tại không chính xác!" });
+        }
+
+        const salt = await bcrypt.genSalt(10);
+        user.password = await bcrypt.hash(newPassword, salt);
+        await user.save();
+
+        res.json({ success: true, message: "Đổi mật khẩu thành công!" });
+    } catch (error) {
+        console.error("Lỗi đổi mật khẩu:", error);
+        res.json({ success: false, message: error.message });
+    }
+};
+
+// 10. QUÊN MẬT KHẨU - YÊU CẦU MÃ OTP
+export const forgotPassword = async (req, res) => {
+    try {
+        const { email } = req.body;
+        if (!email) {
+            return res.json({ success: false, message: "Vui lòng nhập địa chỉ email!" });
+        }
+
+        const user = await User.findOne({ email: email.toLowerCase() });
+        if (!user) {
+            return res.json({ success: false, message: "Email này chưa được đăng ký trong hệ thống!" });
+        }
+
+        // Tạo mã OTP 6 số ngẫu nhiên
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        user.resetOtp = otp;
+        user.resetOtpExpire = new Date(Date.now() + 15 * 60 * 1000); // Hiệu lực 15 phút
+        await user.save();
+
+        res.json({ 
+            success: true, 
+            message: "Mã OTP đã được tạo (hiệu lực 15 phút)!", 
+            otp 
+        });
+    } catch (error) {
+        console.error("Lỗi quên mật khẩu:", error);
+        res.json({ success: false, message: error.message });
+    }
+};
+
+// 11. ĐẶT LẠI MẬT KHẨU VỚI MÃ OTP
+export const resetPassword = async (req, res) => {
+    try {
+        const { email, otp, newPassword } = req.body;
+
+        if (!email || !otp || !newPassword) {
+            return res.json({ success: false, message: "Vui lòng điền đầy đủ email, mã OTP và mật khẩu mới!" });
+        }
+
+        if (newPassword.length < 6) {
+            return res.json({ success: false, message: "Mật khẩu mới phải có ít nhất 6 ký tự!" });
+        }
+
+        const user = await User.findOne({ email: email.toLowerCase() });
+        if (!user) {
+            return res.json({ success: false, message: "Không tìm thấy người dùng!" });
+        }
+
+        if (!user.resetOtp || user.resetOtp !== String(otp).trim()) {
+            return res.json({ success: false, message: "Mã OTP không chính xác!" });
+        }
+
+        if (!user.resetOtpExpire || new Date() > new Date(user.resetOtpExpire)) {
+            return res.json({ success: false, message: "Mã OTP đã hết hạn! Vui lòng yêu cầu mã mới." });
+        }
+
+        const salt = await bcrypt.genSalt(10);
+        user.password = await bcrypt.hash(newPassword, salt);
+        user.resetOtp = null;
+        user.resetOtpExpire = null;
+        await user.save();
+
+        res.json({ success: true, message: "Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay." });
+    } catch (error) {
+        console.error("Lỗi đặt lại mật khẩu:", error);
+        res.json({ success: false, message: error.message });
+    }
+};

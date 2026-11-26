@@ -3,13 +3,19 @@ import axios from 'axios';
 import { AppContext } from '../../context/AppContext'; 
 import { toast } from 'react-toastify';
 import dayjs from 'dayjs';
-import { FileText, Mail, Phone, Search } from 'lucide-react';
+import { FileText, Mail, Phone, Search, Sparkles } from 'lucide-react';
+import CVParsingModal from '../../components/CVParsingModal';
 
 const ViewApplication = () => {
     const { backendUrl, token } = useContext(AppContext);
     const [applications, setApplications] = useState([]);
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState(""); 
+
+    // State cho AI CV Parsing
+    const [parsingAppId, setParsingAppId] = useState(null);
+    const [parsedCVData, setParsedCVData] = useState(null);
+    const [showModal, setShowModal] = useState(false);
 
     const statusOptions = [
         "Đang chờ duyệt",
@@ -38,6 +44,36 @@ const ViewApplication = () => {
     useEffect(() => {
         if (token) fetchApplications();
     }, [token]);
+
+    // Xử lý Bóc tách CV bằng AI cho nhà tuyển dụng
+    const handleParseApplicationCV = async (app) => {
+        if (!app.userCvUrl) {
+            return toast.warning("Ứng viên này chưa có file CV!");
+        }
+
+        setParsingAppId(app._id);
+        try {
+            const { data } = await axios.post(`${backendUrl}/api/ai/parse-cv`, {
+                cvUrl: app.userCvUrl
+            });
+
+            if (data.success) {
+                setParsedCVData(data.parsedData);
+                setShowModal(true);
+                toast.success("Bóc tách hồ sơ ứng viên thành công!");
+                if (app.status === "Đang chờ duyệt") {
+                    handleStatusChange(app._id, "Đã xem");
+                }
+            } else {
+                toast.error(data.message || "Không thể bóc tách CV");
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error(error.response?.data?.message || "Lỗi khi phân tích CV bằng AI");
+        } finally {
+            setParsingAppId(null);
+        }
+    };
 
     const handleStatusChange = async (appId, newStatus) => {
         try {
@@ -126,17 +162,28 @@ const ViewApplication = () => {
                                         <p className="text-[10px] text-gray-400 font-bold uppercase">Ngày nộp: {dayjs(app.createdAt).format('DD/MM/YYYY')}</p>
                                     </td>
                                     <td className="p-5 text-center">
-                                        <a 
-                                            href={`${backendUrl}${app.userCvUrl}`} 
-                                            target="_blank" 
-                                            rel="noreferrer"
-                                            onClick={() => {
-                                                if (app.status === "Đang chờ duyệt") handleStatusChange(app._id, "Đã xem");
-                                            }}
-                                            className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-100 text-blue-600 rounded-xl text-xs font-bold hover:bg-blue-600 hover:text-white transition-all shadow-sm"
-                                        >
-                                            <FileText size={14} /> Xem CV
-                                        </a>
+                                        <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
+                                            <a 
+                                                href={`${backendUrl}${app.userCvUrl}`} 
+                                                target="_blank" 
+                                                rel="noreferrer"
+                                                onClick={() => {
+                                                    if (app.status === "Đang chờ duyệt") handleStatusChange(app._id, "Đã xem");
+                                                }}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-100 text-blue-600 rounded-xl text-xs font-bold hover:bg-blue-600 hover:text-white transition-all shadow-xs"
+                                            >
+                                                <FileText size={13} /> Xem CV
+                                            </a>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleParseApplicationCV(app)}
+                                                disabled={parsingAppId === app._id}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 border border-purple-100 text-purple-700 rounded-xl text-xs font-bold hover:bg-purple-600 hover:text-white transition-all shadow-xs disabled:opacity-50"
+                                            >
+                                                <Sparkles size={13} className={parsingAppId === app._id ? "animate-spin" : "animate-pulse"} />
+                                                {parsingAppId === app._id ? "Đang đọc..." : "Bóc tách AI"}
+                                            </button>
+                                        </div>
                                     </td>
                                     <td className="p-5">
                                         <select 
@@ -166,6 +213,13 @@ const ViewApplication = () => {
                     </tbody>
                 </table>
             </div>
+
+            {/* Modal hiển thị chi tiết dữ liệu bóc tách CV */}
+            <CVParsingModal
+                isOpen={showModal}
+                onClose={() => setShowModal(false)}
+                data={parsedCVData}
+            />
         </div>
     );
 };

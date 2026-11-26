@@ -241,3 +241,106 @@ export const updateCompanyProfile = async (req, res) => {
         res.status(500).json({ success: false, message: error.message });
     }
 };
+
+// 9. Đổi mật khẩu tài khoản Doanh nghiệp (đã đăng nhập)
+export const changeCompanyPassword = async (req, res) => {
+    try {
+        const companyId = req.company._id;
+        const { oldPassword, newPassword } = req.body;
+
+        if (!oldPassword || !newPassword) {
+            return res.json({ success: false, message: "Vui lòng nhập đầy đủ mật khẩu cũ và mới!" });
+        }
+
+        if (newPassword.length < 6) {
+            return res.json({ success: false, message: "Mật khẩu mới phải có ít nhất 6 ký tự!" });
+        }
+
+        const company = await Company.findById(companyId);
+        if (!company) {
+            return res.status(404).json({ success: false, message: "Tài khoản không tồn tại!" });
+        }
+
+        const isMatch = await bcrypt.compare(oldPassword, company.password);
+        if (!isMatch) {
+            return res.json({ success: false, message: "Mật khẩu hiện tại không chính xác!" });
+        }
+
+        const salt = await bcrypt.genSalt(10);
+        company.password = await bcrypt.hash(newPassword, salt);
+        await company.save();
+
+        res.json({ success: true, message: "Đổi mật khẩu thành công!" });
+    } catch (error) {
+        console.error("Lỗi đổi mật khẩu doanh nghiệp:", error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// 10. Quên mật khẩu Doanh nghiệp - Yêu cầu mã OTP
+export const forgotCompanyPassword = async (req, res) => {
+    try {
+        const { email } = req.body;
+        if (!email) {
+            return res.json({ success: false, message: "Vui lòng nhập email công việc!" });
+        }
+
+        const company = await Company.findOne({ email: email.toLowerCase() });
+        if (!company) {
+            return res.json({ success: false, message: "Email doanh nghiệp này chưa được đăng ký!" });
+        }
+
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        company.resetOtp = otp;
+        company.resetOtpExpire = new Date(Date.now() + 15 * 60 * 1000);
+        await company.save();
+
+        res.json({ 
+            success: true, 
+            message: "Mã OTP đã được tạo (hiệu lực 15 phút)!", 
+            otp 
+        });
+    } catch (error) {
+        console.error("Lỗi quên mật khẩu doanh nghiệp:", error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// 11. Đặt lại mật khẩu Doanh nghiệp với mã OTP
+export const resetCompanyPassword = async (req, res) => {
+    try {
+        const { email, otp, newPassword } = req.body;
+
+        if (!email || !otp || !newPassword) {
+            return res.json({ success: false, message: "Vui lòng điền đầy đủ email, mã OTP và mật khẩu mới!" });
+        }
+
+        if (newPassword.length < 6) {
+            return res.json({ success: false, message: "Mật khẩu mới phải có ít nhất 6 ký tự!" });
+        }
+
+        const company = await Company.findOne({ email: email.toLowerCase() });
+        if (!company) {
+            return res.json({ success: false, message: "Không tìm thấy tài khoản doanh nghiệp!" });
+        }
+
+        if (!company.resetOtp || company.resetOtp !== String(otp).trim()) {
+            return res.json({ success: false, message: "Mã OTP không chính xác!" });
+        }
+
+        if (!company.resetOtpExpire || new Date() > new Date(company.resetOtpExpire)) {
+            return res.json({ success: false, message: "Mã OTP đã hết hạn! Vui lòng yêu cầu mã mới." });
+        }
+
+        const salt = await bcrypt.genSalt(10);
+        company.password = await bcrypt.hash(newPassword, salt);
+        company.resetOtp = null;
+        company.resetOtpExpire = null;
+        await company.save();
+
+        res.json({ success: true, message: "Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay." });
+    } catch (error) {
+        console.error("Lỗi đặt lại mật khẩu doanh nghiệp:", error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};

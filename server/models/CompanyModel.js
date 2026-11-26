@@ -8,7 +8,9 @@ const companySchema = new mongoose.Schema(
     password: { type: String, required: true }, // Mật khẩu đã mã hóa
     role: { type: String, default: "recruiter" }, // Mặc định là nhà tuyển dụng
     verified: { type: Boolean, default: false }, // Trạng thái xác minh
-    // Bạn có thể thêm các field khác như số điện thoại, mã số thuế nếu cần
+    // [MỚI THÊM] QUÊN MẬT KHẨU & OTP
+    resetOtp: { type: String, default: null },
+    resetOtpExpire: { type: Date, default: null }
   },
   { timestamps: true } // Tự động tạo createdAt và updatedAt
 );
