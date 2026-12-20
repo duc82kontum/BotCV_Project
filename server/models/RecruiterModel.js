@@ -3,11 +3,11 @@ import mongoose from "mongoose";
 const RecruiterSchema = new mongoose.Schema(
   {
     // Liên kết với tài khoản đăng nhập ở bảng Company
-    companyId: { 
-        type: mongoose.Schema.Types.ObjectId, 
-        ref: "Company", 
-        required: true, 
-        unique: true 
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Company",
+      required: true,
+      unique: true
     },
     companyName: { type: String, required: true },
     namemanage: { type: String, required: true }, // Tên người quản lý
@@ -19,10 +19,10 @@ const RecruiterSchema = new mongoose.Schema(
     image: { type: String, default: "" }, // Ảnh bìa công ty
     website: { type: String, default: "" },
     employees: { type: String, default: "" },
-    followers: { 
-        type: [mongoose.Schema.Types.ObjectId], 
-        ref: "User", 
-        default: [] 
+    followers: {
+      type: [mongoose.Schema.Types.ObjectId],
+      ref: "User",
+      default: []
     },
   },
   { timestamps: true }

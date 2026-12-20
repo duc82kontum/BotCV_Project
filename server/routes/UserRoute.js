@@ -10,7 +10,10 @@ import {
     getAllUsers,
     changePassword,
     forgotPassword,
-    resetPassword
+    resetPassword,
+    getSearchHistory,
+    saveSearchHistory,
+    deleteSearchHistory
 } from "../controllers/UserController.js";
 import authUser from "../middleware/authMiddleware.js";
 import upload from "../middleware/uploadMiddleware.js";
@@ -42,6 +45,12 @@ savedJobsRoutes.forEach(path => {
 
 userRouter.post('/save-job', authUser, toggleSaveJob);
 userRouter.get('/check-saved/:jobId', authUser, checkSavedStatus);
+
+// 3b. SEARCH HISTORY (Lịch sử tìm kiếm khi đã đăng nhập)
+userRouter.get('/search-history', authUser, getSearchHistory);
+userRouter.post('/search-history', authUser, saveSearchHistory);
+userRouter.delete('/search-history', authUser, deleteSearchHistory);
+userRouter.delete('/search-history/:id', authUser, deleteSearchHistory);
 
 // 4. ADMIN ONLY (Lấy danh sách người dùng)
 userRouter.get("/all-users", authUser, getAllUsers);

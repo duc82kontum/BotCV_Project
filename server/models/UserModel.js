@@ -5,24 +5,24 @@ const userSchema = new mongoose.Schema(
     // Thông tin tài khoản cơ bản
     name: { type: String, required: [true, 'Vui lòng nhập tên'] },
     email: { type: String, required: [true, 'Vui lòng nhập email'], unique: true, lowercase: true },
-    password: { 
-        type: String, 
-        required: function() { 
-            return !this.googleId && !this.facebookId; 
-        } 
+    password: {
+      type: String,
+      required: function () {
+        return !this.googleId && !this.facebookId;
+      }
     },
     phone: { type: String, default: "" },
     savedJobs: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Job' }],
     role: { type: String, default: "user" },
 
     // [MỚI THÊM] SOCIAL LOGIN (GOOGLE / FACEBOOK)
-    authProvider: { 
-        type: String, 
-        enum: ["local", "google", "facebook"], 
-        default: "local" 
+    authProvider: {
+      type: String,
+      enum: ["local", "google", "facebook"],
+      default: "local"
     },
     googleId: { type: String, default: null },
-    facebookId: { type: String, default: null }, 
+    facebookId: { type: String, default: null },
 
     // --- CÁC TRƯỜNG DÀNH CHO HỒ SƠ CÁ NHÂN (PROFILE) ---
     degree: {
@@ -40,7 +40,16 @@ const userSchema = new mongoose.Schema(
 
     // [MỚI THÊM] QUÊN MẬT KHẨU & OTP
     resetOtp: { type: String, default: null },
-    resetOtpExpire: { type: Date, default: null }
+    resetOtpExpire: { type: Date, default: null },
+
+    // [MỚI THÊM] LỊCH SỬ TÌM KIẾM
+    searchHistory: [
+      {
+        keyword: { type: String, default: "" },
+        province: { type: String, default: "" },
+        searchedAt: { type: Date, default: Date.now }
+      }
+    ]
   },
   { timestamps: true }
 );

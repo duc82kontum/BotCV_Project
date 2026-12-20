@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import { Search, MapPin, Filter, X, ChevronDown, ChevronUp, Briefcase } from 'lucide-react';
+import { Search, MapPin, Filter, X, ChevronDown, ChevronUp, Briefcase, History } from 'lucide-react';
 import JobCard from '../components/JobCard';
 import PopularKeywordsDropdown from '../components/PopularKeywordsDropdown';
 import LocationSelectDropdown from '../components/LocationSelectDropdown';
 import { AppContext } from '../context/AppContext';
 
 const SearchJobs = () => {
-  const { backendUrl } = useContext(AppContext);
+  const { backendUrl, token, role } = useContext(AppContext);
   const [searchParams, setSearchParams] = useSearchParams();
 
   // State cho form tìm kiếm
@@ -37,6 +37,64 @@ const SearchJobs = () => {
 
   // State cho danh sách ngành nghề
   const [industries, setIndustries] = useState([]);
+
+  // State cho lịch sử tìm kiếm (chỉ khi đã đăng nhập)
+  const [searchHistory, setSearchHistory] = useState([]);
+
+  // Lấy lịch sử tìm kiếm khi đã đăng nhập
+  useEffect(() => {
+    const fetchSearchHistory = async () => {
+      if (!token || role !== 'user') {
+        setSearchHistory([]);
+        return;
+      }
+      try {
+        const { data } = await axios.get(`${backendUrl}/api/user/search-history`, {
+          headers: { token }
+        });
+        if (data.success) {
+          setSearchHistory(data.searchHistory || []);
+        }
+      } catch (err) {
+        console.error("Lỗi lấy lịch sử tìm kiếm:", err);
+      }
+    };
+    fetchSearchHistory();
+  }, [backendUrl, token, role]);
+
+  // Lưu lịch sử tìm kiếm
+  const saveHistory = async (kw, prov) => {
+    if (!token || role !== 'user') return;
+    if (!kw?.trim() && !prov?.trim()) return;
+    try {
+      const { data } = await axios.post(
+        `${backendUrl}/api/user/search-history`,
+        { keyword: kw.trim(), province: prov.trim() },
+        { headers: { token } }
+      );
+      if (data.success) {
+        setSearchHistory(data.searchHistory || []);
+      }
+    } catch (err) {
+      console.error("Lỗi lưu lịch sử tìm kiếm:", err);
+    }
+  };
+
+  // Xóa 1 mục hoặc toàn bộ lịch sử tìm kiếm
+  const handleDeleteHistory = async (id = null) => {
+    if (!token || role !== 'user') return;
+    try {
+      const url = id
+        ? `${backendUrl}/api/user/search-history/${id}`
+        : `${backendUrl}/api/user/search-history`;
+      const { data } = await axios.delete(url, { headers: { token } });
+      if (data.success) {
+        setSearchHistory(data.searchHistory || []);
+      }
+    } catch (err) {
+      console.error("Lỗi xóa lịch sử tìm kiếm:", err);
+    }
+  };
 
   // Lấy danh mục ngành nghề
   useEffect(() => {
@@ -103,6 +161,7 @@ const SearchJobs = () => {
     if (filters.maxSalary) params.maxSalary = filters.maxSalary;
     setSearchParams(params);
     fetchJobs(1);
+    saveHistory(keyword, province);
   };
 
   // Xử lý chuyển trang
@@ -134,7 +193,7 @@ const SearchJobs = () => {
     <div className="py-8 animate-fadeIn">
       {/* === HEADER TÌM KIẾM === */}
       <div className="mb-8">
-        <h1 className="text-3xl font-black text-gray-900 mb-2 tracking-tight">Tìm kiếm việc làm</h1>
+        <h1 className="text-3xl font-black text-gray-900 mb-2 tracking-tight">Cơ hội việc làm</h1>
         <p className="text-gray-500">Khám phá hàng ngàn cơ hội nghề nghiệp phù hợp với bạn</p>
       </div>
 
@@ -245,6 +304,65 @@ const SearchJobs = () => {
           </div>
         </div>
       </form>
+
+      {/* === LỊCH SỬ TÌM KIẾM (Khi đã đăng nhập) === */}
+      {token && role === 'user' && searchHistory.length > 0 && (
+        <div className="mb-6 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-gray-500 flex items-center gap-1 mr-1">
+            <History size={14} /> Tìm kiếm gần đây:
+          </span>
+          {searchHistory.map((item) => {
+            const label = [item.keyword, item.province].filter(Boolean).join(' • ');
+            return (
+              <div
+                key={item._id}
+                className="inline-flex items-center gap-1.5 bg-white border border-gray-200 hover:border-blue-300 rounded-full px-3 py-1 text-xs text-gray-700 shadow-xs transition"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    const kw = item.keyword || '';
+                    const prov = item.province || '';
+                    setKeyword(kw);
+                    setProvince(prov);
+                    setPage(1);
+                    const params = {};
+                    if (kw) params.keyword = kw;
+                    if (prov) params.province = prov;
+                    if (filters.category) params.category = filters.category;
+                    if (filters.type) params.type = filters.type;
+                    if (filters.time) params.time = filters.time;
+                    if (filters.level) params.level = filters.level;
+                    if (filters.minSalary) params.minSalary = filters.minSalary;
+                    if (filters.maxSalary) params.maxSalary = filters.maxSalary;
+                    setSearchParams(params);
+                    setTimeout(() => fetchJobs(1), 0);
+                    saveHistory(kw, prov);
+                  }}
+                  className="hover:text-blue-600 font-medium"
+                >
+                  {label}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteHistory(item._id)}
+                  className="text-gray-400 hover:text-red-500 transition"
+                  title="Xóa"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => handleDeleteHistory()}
+            className="text-xs text-gray-400 hover:text-red-500 underline ml-1"
+          >
+            Xóa tất cả
+          </button>
+        </div>
+      )}
 
       {/* === BỘ LỌC NÂNG CAO (Ẩn/Hiện) === */}
       {showFilters && (

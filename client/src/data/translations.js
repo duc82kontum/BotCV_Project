@@ -2,7 +2,7 @@ export const translations = {
   vi: {
     // Navbar
     nav: {
-      jobs: "Việc làm",
+      jobs: "Cơ hội việc làm",
       aiParsing: "AI Bóc tách CV",
       applied: "Đã ứng tuyển",
       saved: "Đã lưu",
@@ -141,7 +141,7 @@ export const translations = {
     footer: {
       desc: "Nền tảng kết nối ứng viên tài năng với các doanh nghiệp hàng đầu. Công cụ hỗ trợ tạo CV chuyên nghiệp và tìm kiếm việc làm hiệu quả nhất.",
       forCandidates: "Cho Ứng Viên",
-      searchJobs: "Tìm kiếm việc làm",
+      searchJobs: "Cơ hội việc làm",
       createCv: "Tạo CV chuyên nghiệp",
       careerGuide: "Cẩm nang nghề nghiệp",
       forCompanies: "Cho Doanh Nghiệp",
@@ -167,7 +167,7 @@ export const translations = {
   en: {
     // Navbar
     nav: {
-      jobs: "Jobs",
+      jobs: "Job Opportunities",
       aiParsing: "AI CV Parsing",
       applied: "Applied",
       saved: "Saved",

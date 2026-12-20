@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react'
-import { Routes, Route, useLocation } from 'react-router-dom'
+import { Routes, Route, useLocation, Navigate } from 'react-router-dom'
 import { AppContext } from './context/AppContext'
 import Home from "./pages/Home";
 import ApplyJob from "./pages/ApplyJob"; 
@@ -19,7 +19,6 @@ import CVParsingTool from './pages/CVParsingTool'; // IMPORT CÔNG CỤ BÓC TÁ
 
 // IMPORT CÁC TRANG CỦA NHÀ TUYỂN DỤNG (RECRUITER)
 import Dashboard from './pages/Recuiter/Dashboard';
-import DashboardHome from './pages/Recuiter/DashboardHome';
 import ViewApplication from './pages/Recuiter/ViewApplication';
 import AddJob from './pages/Recuiter/AddJob'; 
 import ManageJobs from './pages/Recuiter/ManageJobs';
@@ -117,7 +116,7 @@ const App = () => {
                 </ProtectedRoute>
               } 
             >
-              <Route index element={<DashboardHome />} />
+              <Route index element={<Navigate to="company-profile" replace />} />
               <Route path='view-applications' element={<ViewApplication />} />
               <Route path='add-job' element={<AddJob />} /> 
               <Route path='manage-jobs' element={<ManageJobs />} />

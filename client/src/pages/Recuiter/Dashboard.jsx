@@ -1,6 +1,6 @@
 import React, { useContext } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, FilePlus, Briefcase, LogOut } from 'lucide-react'; 
+import { Users, FilePlus, Briefcase, LogOut } from 'lucide-react'; 
 import { AppContext } from '../../context/AppContext'; 
 
 const Dashboard = () => {
@@ -36,14 +36,6 @@ const Dashboard = () => {
 
             {/* Điều hướng Menu */}
             <nav className="space-y-2">
-            <NavLink 
-                to="/dashboard" 
-                end
-                className={({isActive}) => `flex items-center gap-3 px-4 py-3 rounded-xl transition-all whitespace-nowrap ${isActive ? 'bg-blue-50 text-blue-600 font-bold shadow-sm' : 'text-gray-600 hover:bg-gray-50 font-medium'}`}
-            >
-                <LayoutDashboard size={20} /> <span className="hidden md:inline">Tổng quan</span>
-            </NavLink>
-
             {/* MỤC MỚI: HỒ SƠ CÔNG TY */}
             <NavLink 
                 to="/dashboard/company-profile" 

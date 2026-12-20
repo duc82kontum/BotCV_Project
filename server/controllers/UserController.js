@@ -307,3 +307,74 @@ export const resetPassword = async (req, res) => {
         res.json({ success: false, message: error.message });
     }
 };
+
+// 12. LẤY LỊCH SỬ TÌM KIẾM
+export const getSearchHistory = async (req, res) => {
+    try {
+        const user = await User.findById(req.user.id).select("searchHistory");
+        if (!user) {
+            return res.json({ success: false, message: "Không tìm thấy người dùng!" });
+        }
+        res.json({ success: true, searchHistory: user.searchHistory || [] });
+    } catch (error) {
+        console.error("Lỗi lấy lịch sử tìm kiếm:", error);
+        res.json({ success: false, message: error.message });
+    }
+};
+
+// 13. LƯU LỊCH SỬ TÌM KIẾM
+export const saveSearchHistory = async (req, res) => {
+    try {
+        const keyword = (req.body.keyword || "").trim();
+        const province = (req.body.province || "").trim();
+
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.json({ success: false, message: "Không tìm thấy người dùng!" });
+        }
+
+        if (!keyword && !province) {
+            return res.json({ success: true, searchHistory: user.searchHistory || [] });
+        }
+
+        const filtered = (user.searchHistory || []).filter(
+            (item) =>
+                item.keyword.toLowerCase() !== keyword.toLowerCase() ||
+                item.province.toLowerCase() !== province.toLowerCase()
+        );
+
+        filtered.unshift({ keyword, province, searchedAt: new Date() });
+        user.searchHistory = filtered.slice(0, 10);
+        await user.save();
+
+        res.json({ success: true, searchHistory: user.searchHistory });
+    } catch (error) {
+        console.error("Lỗi lưu lịch sử tìm kiếm:", error);
+        res.json({ success: false, message: error.message });
+    }
+};
+
+// 14. XÓA LỊCH SỬ TÌM KIẾM (1 mục hoặc tất cả)
+export const deleteSearchHistory = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.json({ success: false, message: "Không tìm thấy người dùng!" });
+        }
+
+        if (id) {
+            user.searchHistory = (user.searchHistory || []).filter(
+                (item) => item._id.toString() !== id
+            );
+        } else {
+            user.searchHistory = [];
+        }
+
+        await user.save();
+        res.json({ success: true, searchHistory: user.searchHistory });
+    } catch (error) {
+        console.error("Lỗi xóa lịch sử tìm kiếm:", error);
+        res.json({ success: false, message: error.message });
+    }
+};
