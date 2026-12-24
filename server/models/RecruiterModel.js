@@ -1,32 +1,27 @@
 import mongoose from "mongoose";
 
-const RecruiterSchema = new mongoose.Schema(
+const recruiterSchema = new mongoose.Schema(
   {
-    // Liên kết với tài khoản đăng nhập ở bảng Company
-    companyId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Company",
-      required: true,
-      unique: true
-    },
-    companyName: { type: String, required: true },
-    namemanage: { type: String, required: true }, // Tên người quản lý
-    logo: { type: String, default: "" },
-    phone: { type: String, default: "" },
-    email: { type: String, required: true, unique: true },
-    description: { type: String, default: "" },
-    address: { type: String, default: "" },
-    image: { type: String, default: "" }, // Ảnh bìa công ty
-    website: { type: String, default: "" },
-    employees: { type: String, default: "" },
-    followers: {
-      type: [mongoose.Schema.Types.ObjectId],
-      ref: "User",
-      default: []
-    },
+    RecuiterId: { type: String, default: "" },
+    FullName: { type: String, required: true },
+    Email: { type: String, required: true, unique: true, lowercase: true },
+    Password: { type: String, required: true },
+    Provine: { type: String, default: "" },
+    Districts: { type: String, default: "" },
+    CompanyID: { type: String, default: "" },
+    Role: { type: String, default: "recruiter" },
+    Verified: { type: Boolean, default: false },
+    ResetOtp: { type: String, default: null },
+    ResetOtpExpire: { type: Date, default: null },
   },
   { timestamps: true }
 );
 
-const Recruiter = mongoose.model("Recruiter", RecruiterSchema);
+recruiterSchema.pre("save", function () {
+  if (!this.RecuiterId && this._id) {
+    this.RecuiterId = this._id.toString();
+  }
+});
+
+const Recruiter = mongoose.models.Recruiter || mongoose.model("Recruiter", recruiterSchema, "NhaTuyenDung");
 export default Recruiter;

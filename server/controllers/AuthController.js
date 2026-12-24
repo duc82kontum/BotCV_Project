@@ -1,4 +1,5 @@
 import User from "../models/UserModel.js";
+import Resume from "../models/ResumeModel.js";
 import jwt from "jsonwebtoken";
 import passport from "passport";
 
@@ -35,7 +36,6 @@ export const googleAuthCallback = (req, res, next) => {
                 { expiresIn: "30d" }
             );
 
-            // Chuyển hướng người dùng về Frontend kèm Token
             return res.redirect(`${clientUrl}?token=${token}&role=${user.role}&auth=google_success`);
         } catch (error) {
             console.error("Lỗi tạo token:", error);
@@ -44,7 +44,7 @@ export const googleAuthCallback = (req, res, next) => {
     })(req, res, next);
 };
 
-// 3. ĐĂNG NHẬP GOOGLE TRỰC TIẾP (Google One-Tap / Firebase / Direct Payload)
+// 3. ĐĂNG NHẬP GOOGLE TRỰC TIẾP
 export const googleDirectLogin = async (req, res) => {
     try {
         const { email, name, image, googleId } = req.body;
@@ -56,10 +56,10 @@ export const googleDirectLogin = async (req, res) => {
             });
         }
 
-        let user = await User.findOne({ email: email.toLowerCase() });
+        const normalizedEmail = email.toLowerCase();
+        let user = await User.findOne({ Email: normalizedEmail });
 
         if (user) {
-            // Đã có tài khoản: liên kết thêm googleId nếu chưa có
             let updated = false;
             if (!user.googleId && googleId) {
                 user.googleId = googleId;
@@ -71,20 +71,22 @@ export const googleDirectLogin = async (req, res) => {
             }
             if (updated) await user.save();
         } else {
-            // Chưa có tài khoản: Tạo tài khoản ứng viên mới từ thông tin Google
             user = new User({
-                name: name || "Google User",
-                email: email.toLowerCase(),
+                Name: name || "Google User",
+                Email: normalizedEmail,
                 image: image || "",
                 googleId: googleId || `google_${Date.now()}`,
                 authProvider: "google",
-                phone: "",
                 role: "user"
             });
             await user.save();
+            await Resume.create({
+                ID: user._id.toString(),
+                UserID: user._id.toString(),
+                Name: user.Name,
+            });
         }
 
-        // Tạo JWT Token
         const token = jwt.sign(
             { id: String(user._id), role: user.role },
             process.env.JWT_SECRET,
@@ -99,8 +101,8 @@ export const googleDirectLogin = async (req, res) => {
             user: {
                 id: user._id,
                 _id: user._id,
-                name: user.name,
-                email: user.email,
+                name: user.Name,
+                email: user.Email,
                 image: user.image,
                 role: user.role
             }
@@ -123,7 +125,8 @@ export const facebookDirectLogin = async (req, res) => {
             });
         }
 
-        let user = await User.findOne({ email: email.toLowerCase() });
+        const normalizedEmail = email.toLowerCase();
+        let user = await User.findOne({ Email: normalizedEmail });
 
         if (user) {
             if (!user.facebookId && facebookId) {
@@ -132,15 +135,19 @@ export const facebookDirectLogin = async (req, res) => {
             }
         } else {
             user = new User({
-                name: name || "Facebook User",
-                email: email.toLowerCase(),
+                Name: name || "Facebook User",
+                Email: normalizedEmail,
                 image: image || "",
                 facebookId: facebookId || `fb_${Date.now()}`,
                 authProvider: "facebook",
-                phone: "",
                 role: "user"
             });
             await user.save();
+            await Resume.create({
+                ID: user._id.toString(),
+                UserID: user._id.toString(),
+                Name: user.Name,
+            });
         }
 
         const token = jwt.sign(
@@ -157,8 +164,8 @@ export const facebookDirectLogin = async (req, res) => {
             user: {
                 id: user._id,
                 _id: user._id,
-                name: user.name,
-                email: user.email,
+                name: user.Name,
+                email: user.Email,
                 image: user.image,
                 role: user.role
             }

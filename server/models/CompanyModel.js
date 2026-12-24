@@ -2,18 +2,30 @@ import mongoose from "mongoose";
 
 const companySchema = new mongoose.Schema(
   {
-    fullName: { type: String, required: true }, // Tên người đại diện
-    companyName: { type: String, required: true }, // Tên công ty
-    email: { type: String, required: true, unique: true }, // Email dùng để đăng nhập
-    password: { type: String, required: true }, // Mật khẩu đã mã hóa
-    role: { type: String, default: "recruiter" }, // Mặc định là nhà tuyển dụng
-    verified: { type: Boolean, default: false }, // Trạng thái xác minh
-    // [MỚI THÊM] QUÊN MẬT KHẨU & OTP
-    resetOtp: { type: String, default: null },
-    resetOtpExpire: { type: Date, default: null }
+    CompanyID: { type: String, default: "" },
+    Name: { type: String, required: true },
+    Address: { type: String, default: "" },
+    Email: { type: String, required: true },
+    Phone: { type: String, default: "" },
+    Descriptin: { type: String, default: "" },
+    Image: { type: String, default: "" },
+    Logo: { type: String, default: "" },
+    Website: { type: String, default: "" },
+    Employees: { type: String, default: "" },
+    Followers: {
+      type: [mongoose.Schema.Types.ObjectId],
+      ref: "User",
+      default: [],
+    },
   },
-  { timestamps: true } // Tự động tạo createdAt và updatedAt
+  { timestamps: true }
 );
 
-const Company = mongoose.model("Company", companySchema);
+companySchema.pre("save", function () {
+  if (!this.CompanyID && this._id) {
+    this.CompanyID = this._id.toString();
+  }
+});
+
+const Company = mongoose.models.Company || mongoose.model("Company", companySchema, "CongTy");
 export default Company;

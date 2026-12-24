@@ -1,6 +1,7 @@
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import User from "../models/UserModel.js";
+import Resume from "../models/ResumeModel.js";
 
 const configurePassport = () => {
     const clientID = process.env.GOOGLE_CLIENT_ID;
@@ -17,7 +18,7 @@ const configurePassport = () => {
                 },
                 async (accessToken, refreshToken, profile, done) => {
                     try {
-                        const email = profile.emails && profile.emails[0]?.value;
+                        const email = profile.emails && profile.emails[0]?.value?.toLowerCase();
                         const name = profile.displayName || `${profile.name?.givenName || ''} ${profile.name?.familyName || ''}`.trim() || 'Google User';
                         const image = profile.photos && profile.photos[0]?.value || '';
                         const googleId = profile.id;
@@ -26,8 +27,7 @@ const configurePassport = () => {
                             return done(new Error("Không tìm thấy email từ tài khoản Google"), null);
                         }
 
-                        // Tìm user trong hệ thống theo email
-                        let user = await User.findOne({ email });
+                        let user = await User.findOne({ Email: email });
 
                         if (user) {
                             if (!user.googleId) user.googleId = googleId;
@@ -36,15 +36,19 @@ const configurePassport = () => {
                             await user.save();
                         } else {
                             user = new User({
-                                name,
-                                email,
+                                Name: name,
+                                Email: email,
                                 image,
                                 googleId,
                                 authProvider: 'google',
-                                phone: '',
                                 role: 'user'
                             });
                             await user.save();
+                            await Resume.create({
+                                ID: user._id.toString(),
+                                UserID: user._id.toString(),
+                                Name: name,
+                            });
                         }
 
                         return done(null, user);

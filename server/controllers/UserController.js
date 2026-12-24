@@ -1,4 +1,9 @@
 import User from "../models/UserModel.js";
+import Resume from "../models/ResumeModel.js";
+import SavedJob from "../models/SavedJobModel.js";
+import Job from "../models/JobModel.js";
+import Company from "../models/CompanyModel.js";
+import { formatUser, formatJob } from "../utils/mappers.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 
@@ -11,7 +16,8 @@ export const registerUser = async (req, res) => {
             return res.json({ success: false, message: "Vui lòng nhập đầy đủ thông tin!" });
         }
 
-        const userExists = await User.findOne({ email });
+        const normalizedEmail = email.toLowerCase();
+        const userExists = await User.findOne({ Email: normalizedEmail });
         if (userExists) {
             return res.json({ success: false, message: "Email này đã được đăng ký!" });
         }
@@ -20,26 +26,32 @@ export const registerUser = async (req, res) => {
         const hashedPasswordFinal = await bcrypt.hash(password, salt);
 
         const newUser = new User({
-            name,
-            email,
-            password: hashedPasswordFinal,
-            phone,
-            role: "user" 
+            Name: name,
+            Email: normalizedEmail,
+            Password: hashedPasswordFinal,
+            role: "user"
         });
 
         const user = await newUser.save();
 
+        await Resume.create({
+            ID: user._id.toString(),
+            UserID: user._id.toString(),
+            Name: name,
+            Phone: phone || "",
+        });
+
         const token = jwt.sign(
-            { id: String(user._id), role: user.role }, 
-            process.env.JWT_SECRET, 
-            { expiresIn: '30d' }
+            { id: String(user._id), role: user.role },
+            process.env.JWT_SECRET,
+            { expiresIn: "30d" }
         );
 
-        res.json({ 
-            success: true, 
-            token, 
+        res.json({
+            success: true,
+            token,
             role: user.role,
-            user: { id: user._id, name: user.name, email: user.email }
+            user: { id: user._id, name: user.Name, email: user.Email }
         });
     } catch (error) {
         console.log(error);
@@ -51,25 +63,25 @@ export const registerUser = async (req, res) => {
 export const loginUser = async (req, res) => {
     try {
         const { email, password } = req.body;
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ Email: (email || "").toLowerCase() });
 
         if (!user) {
             return res.json({ success: false, message: "Người dùng không tồn tại" });
         }
 
-        const isMatch = await bcrypt.compare(password, user.password);
+        const isMatch = await bcrypt.compare(password, user.Password);
 
         if (isMatch) {
             const token = jwt.sign(
-                { id: String(user._id), role: user.role }, 
-                process.env.JWT_SECRET, 
-                { expiresIn: '30d' }
+                { id: String(user._id), role: user.role },
+                process.env.JWT_SECRET,
+                { expiresIn: "30d" }
             );
-            res.json({ 
-                success: true, 
-                token, 
+            res.json({
+                success: true,
+                token,
                 role: user.role,
-                user: { id: user._id, name: user.name, email: user.email }
+                user: { id: user._id, name: user.Name, email: user.Email }
             });
         } else {
             res.json({ success: false, message: "Mật khẩu không chính xác" });
@@ -83,56 +95,60 @@ export const loginUser = async (req, res) => {
 // 3. LẤY THÔNG TIN CÁ NHÂN
 export const getProfileUser = async (req, res) => {
     try {
-        const userId = req.user.id || req.user; 
-        const userData = await User.findById(userId).select('-password');
-        res.json({ success: true, userData });
+        const userId = req.user.id || req.user;
+        const [user, resume] = await Promise.all([
+            User.findById(userId).select("-Password"),
+            Resume.findOne({ UserID: String(userId) })
+        ]);
+        res.json({ success: true, userData: formatUser(user, resume) });
     } catch (error) {
         console.log(error);
         res.json({ success: false, message: error.message });
     }
 };
 
-// 4. CẬP NHẬT HỒ SƠ (Đã hỗ trợ upload cả Avatar và CV)
+// 4. CẬP NHẬT HỒ SƠ (Cập nhật NguoiTimViec + HoSoXinViec)
 export const updateProfileUser = async (req, res) => {
     try {
-        const userId = req.user.id || req.user; 
+        const userId = req.user.id || req.user;
         const { name, phone, degree, field, level, address } = req.body;
-        
-        const updatedData = {
-            ...(name && { name }),
-            ...(phone && { phone }),
-            ...(degree && { degree }),
-            ...(field && { field }),
-            ...(level && { level }),
-            ...(address && { address }),
+
+        const userUpdate = {
+            ...(name && { Name: name }),
+        };
+        const resumeUpdate = {
+            ...(name && { Name: name }),
+            ...(phone !== undefined && { Phone: phone }),
+            ...(degree && { Degree: degree }),
+            ...(field !== undefined && { field }),
+            ...(level !== undefined && { level }),
+            ...(address !== undefined && { Address: address }),
         };
 
-        // Xử lý upload nhiều file
         if (req.files) {
-            // Nếu có upload ảnh đại diện mới
             if (req.files.image) {
-                updatedData.image = `/uploads/avatar/${req.files.image[0].filename}`;
+                userUpdate.image = `/uploads/avatar/${req.files.image[0].filename}`;
             }
-            // Nếu có upload CV mới
             if (req.files.cvFile) {
-                updatedData.cvUrl = `/uploads/cv/${req.files.cvFile[0].filename}`;
+                resumeUpdate.CV = `/uploads/cv/${req.files.cvFile[0].filename}`;
             }
         }
 
-        const updatedUser = await User.findByIdAndUpdate(
-            userId, 
-            updatedData, 
-            { new: true }
-        ).select("-password");
-
+        const updatedUser = await User.findByIdAndUpdate(userId, userUpdate, { new: true }).select("-Password");
         if (!updatedUser) {
             return res.status(404).json({ success: false, message: "Không tìm thấy người dùng" });
         }
 
-        res.json({ 
-            success: true, 
-            message: "Cập nhật hồ sơ thành công", 
-            user: updatedUser 
+        const updatedResume = await Resume.findOneAndUpdate(
+            { UserID: String(userId) },
+            { $set: resumeUpdate, $setOnInsert: { ID: String(userId), UserID: String(userId) } },
+            { upsert: true, new: true }
+        );
+
+        res.json({
+            success: true,
+            message: "Cập nhật hồ sơ thành công",
+            user: formatUser(updatedUser, updatedResume)
         });
     } catch (error) {
         console.error("Lỗi cập nhật:", error);
@@ -140,22 +156,19 @@ export const updateProfileUser = async (req, res) => {
     }
 };
 
-// 5. LƯU / BỎ LƯU CÔNG VIỆC
+// 5. LƯU / BỎ LƯU CÔNG VIỆC (Dùng bảng ViecLamDaLuu)
 export const toggleSaveJob = async (req, res) => {
     try {
         const { jobId } = req.body;
         const userId = req.user.id || req.user;
 
-        const user = await User.findById(userId);
-        const isSaved = user.savedJobs.includes(jobId);
+        const existing = await SavedJob.findOne({ UserId: userId, JobId: jobId });
 
-        if (isSaved) {
-            user.savedJobs = user.savedJobs.filter(id => id.toString() !== jobId);
-            await user.save();
+        if (existing) {
+            await SavedJob.deleteOne({ _id: existing._id });
             return res.json({ success: true, message: "Đã bỏ lưu công việc" });
         } else {
-            user.savedJobs.push(jobId);
-            await user.save();
+            await SavedJob.create({ UserId: userId, JobId: jobId });
             return res.json({ success: true, message: "Đã lưu công việc" });
         }
     } catch (error) {
@@ -169,10 +182,8 @@ export const checkSavedStatus = async (req, res) => {
         const { jobId } = req.params;
         const userId = req.user.id || req.user;
 
-        const user = await User.findById(userId);
-        const isSaved = user.savedJobs.includes(jobId);
-
-        res.json({ success: true, saved: isSaved });
+        const existing = await SavedJob.findOne({ UserId: userId, JobId: jobId });
+        res.json({ success: true, saved: !!existing });
     } catch (error) {
         res.json({ success: false, message: error.message });
     }
@@ -182,12 +193,16 @@ export const checkSavedStatus = async (req, res) => {
 export const getSavedJobs = async (req, res) => {
     try {
         const userId = req.user.id || req.user;
-        const user = await User.findById(userId).populate({
-            path: 'savedJobs',
-            populate: { path: 'recruiter', select: 'name email' }
-        });
+        const savedRows = await SavedJob.find({ UserId: userId }).sort({ createdAt: -1 });
+        const jobIds = savedRows.map((s) => s.JobId);
 
-        res.json({ success: true, savedJobs: user.savedJobs });
+        const jobs = await Job.find({ _id: { $in: jobIds } });
+        const companyIds = [...new Set(jobs.map((j) => j.CompanyID).filter(Boolean))];
+        const companies = await Company.find({ CompanyID: { $in: companyIds } });
+        const companyMap = new Map(companies.map((c) => [c.CompanyID, c]));
+
+        const formattedJobs = jobs.map((j) => formatJob(j, companyMap.get(j.CompanyID) || null));
+        res.json({ success: true, savedJobs: formattedJobs });
     } catch (error) {
         res.json({ success: false, message: error.message });
     }
@@ -196,8 +211,13 @@ export const getSavedJobs = async (req, res) => {
 // 8. [DÀNH CHO ADMIN] LẤY DANH SÁCH TẤT CẢ NGƯỜI DÙNG
 export const getAllUsers = async (req, res) => {
     try {
-        const users = await User.find({}).select('-password').sort({ createdAt: -1 });
-        res.json({ success: true, users });
+        const [users, resumes] = await Promise.all([
+            User.find({}).select("-Password").sort({ createdAt: -1 }),
+            Resume.find({})
+        ]);
+        const resumeMap = new Map(resumes.map((r) => [r.UserID, r]));
+        const formatted = users.map((u) => formatUser(u, resumeMap.get(String(u._id))));
+        res.json({ success: true, users: formatted });
     } catch (error) {
         console.log(error);
         res.json({ success: false, message: error.message });
@@ -223,13 +243,13 @@ export const changePassword = async (req, res) => {
             return res.json({ success: false, message: "Người dùng không tồn tại!" });
         }
 
-        const isMatch = await bcrypt.compare(oldPassword, user.password);
+        const isMatch = await bcrypt.compare(oldPassword, user.Password);
         if (!isMatch) {
             return res.json({ success: false, message: "Mật khẩu hiện tại không chính xác!" });
         }
 
         const salt = await bcrypt.genSalt(10);
-        user.password = await bcrypt.hash(newPassword, salt);
+        user.Password = await bcrypt.hash(newPassword, salt);
         await user.save();
 
         res.json({ success: true, message: "Đổi mật khẩu thành công!" });
@@ -247,21 +267,20 @@ export const forgotPassword = async (req, res) => {
             return res.json({ success: false, message: "Vui lòng nhập địa chỉ email!" });
         }
 
-        const user = await User.findOne({ email: email.toLowerCase() });
+        const user = await User.findOne({ Email: email.toLowerCase() });
         if (!user) {
             return res.json({ success: false, message: "Email này chưa được đăng ký trong hệ thống!" });
         }
 
-        // Tạo mã OTP 6 số ngẫu nhiên
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
         user.resetOtp = otp;
-        user.resetOtpExpire = new Date(Date.now() + 15 * 60 * 1000); // Hiệu lực 15 phút
+        user.resetOtpExpire = new Date(Date.now() + 15 * 60 * 1000);
         await user.save();
 
-        res.json({ 
-            success: true, 
-            message: "Mã OTP đã được tạo (hiệu lực 15 phút)!", 
-            otp 
+        res.json({
+            success: true,
+            message: "Mã OTP đã được tạo (hiệu lực 15 phút)!",
+            otp
         });
     } catch (error) {
         console.error("Lỗi quên mật khẩu:", error);
@@ -282,7 +301,7 @@ export const resetPassword = async (req, res) => {
             return res.json({ success: false, message: "Mật khẩu mới phải có ít nhất 6 ký tự!" });
         }
 
-        const user = await User.findOne({ email: email.toLowerCase() });
+        const user = await User.findOne({ Email: email.toLowerCase() });
         if (!user) {
             return res.json({ success: false, message: "Không tìm thấy người dùng!" });
         }
@@ -296,7 +315,7 @@ export const resetPassword = async (req, res) => {
         }
 
         const salt = await bcrypt.genSalt(10);
-        user.password = await bcrypt.hash(newPassword, salt);
+        user.Password = await bcrypt.hash(newPassword, salt);
         user.resetOtp = null;
         user.resetOtpExpire = null;
         await user.save();
@@ -354,7 +373,7 @@ export const saveSearchHistory = async (req, res) => {
     }
 };
 
-// 14. XÓA LỊCH SỬ TÌM KIẾM (1 mục hoặc tất cả)
+// 14. XÓA LỊCH SỬ TÌM KIẾM
 export const deleteSearchHistory = async (req, res) => {
     try {
         const { id } = req.params;

@@ -1,16 +1,18 @@
 import Company from "../models/CompanyModel.js";
-import Recruiter from "../models/RecruiterModel.js"; 
-import Job from "../models/JobModel.js"; 
+import Recruiter from "../models/RecruiterModel.js";
+import Job from "../models/JobModel.js";
+import { formatCompany, formatJob } from "../utils/mappers.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 
-// 1. Đăng ký tài khoản doanh nghiệp (Company)
+// 1. Đăng ký tài khoản nhà tuyển dụng (NhaTuyenDung + CongTy)
 export const resgisterCompany = async (req, res) => {
     const { fullName, companyName, email, password } = req.body;
 
     try {
-        const existingCompany = await Company.findOne({ email });
-        if (existingCompany) {
+        const normalizedEmail = (email || "").toLowerCase();
+        const existingRecruiter = await Recruiter.findOne({ Email: normalizedEmail });
+        if (existingRecruiter) {
             return res.status(400).json({ success: false, message: "Email này đã được đăng ký doanh nghiệp" });
         }
 
@@ -18,84 +20,85 @@ export const resgisterCompany = async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, salt);
 
         const newCompany = new Company({
-            fullName,
-            companyName,
-            email,
-            password: hashedPassword
+            Name: companyName,
+            Email: normalizedEmail,
         });
         await newCompany.save();
 
-        const newRecruiterProfile = new Recruiter({
-            companyId: newCompany._id,
-            companyName: companyName,
-            namemanage: fullName,
-            email: email,
+        const newRecruiterAccount = new Recruiter({
+            FullName: fullName,
+            Email: normalizedEmail,
+            Password: hashedPassword,
+            CompanyID: newCompany._id.toString(),
         });
-        await newRecruiterProfile.save();
+        await newRecruiterAccount.save();
 
         res.status(201).json({ success: true, message: "Đăng ký tài khoản doanh nghiệp thành công!" });
-
     } catch (error) {
         console.log("Error Register Company:", error);
         res.status(500).json({ success: false, message: error.message });
     }
 };
 
-// 2. Đăng nhập doanh nghiệp (Company Login)
+// 2. Đăng nhập doanh nghiệp
 export const loginCompany = async (req, res) => {
     const { email, password } = req.body;
 
     try {
-        const company = await Company.findOne({ email });
-        if (!company) {
+        const recruiterAccount = await Recruiter.findOne({ Email: (email || "").toLowerCase() });
+        if (!recruiterAccount) {
             return res.status(404).json({ success: false, message: "Tài khoản doanh nghiệp không tồn tại" });
         }
 
-        const isMatch = await bcrypt.compare(password, company.password);
+        const isMatch = await bcrypt.compare(password, recruiterAccount.Password);
         if (!isMatch) {
             return res.status(400).json({ success: false, message: "Mật khẩu không đúng" });
         }
 
-        const recruiterProfile = await Recruiter.findOne({ companyId: company._id });
+        const congTyProfile = await Company.findById(recruiterAccount.CompanyID)
+            || await Company.findOne({ CompanyID: recruiterAccount.CompanyID });
 
         const token = jwt.sign(
-            { id: company._id, role: 'recruiter' }, 
-            process.env.JWT_SECRET || "your_jwt_secret", 
-            { expiresIn: '30d' }
+            { id: recruiterAccount._id, role: "recruiter" },
+            process.env.JWT_SECRET || "your_jwt_secret",
+            { expiresIn: "30d" }
         );
 
         res.json({
             success: true,
             token,
-            role: 'recruiter',
+            role: "recruiter",
             userData: {
-                _id: company._id,
-                email: company.email,
-                companyName: company.companyName,
-                fullName: company.fullName,
-                profile: recruiterProfile || null 
+                _id: recruiterAccount._id,
+                email: recruiterAccount.Email,
+                companyName: congTyProfile?.Name || "",
+                fullName: recruiterAccount.FullName,
+                profile: congTyProfile ? formatCompany(congTyProfile, recruiterAccount) : null
             }
         });
-
     } catch (error) {
         console.log("Error Login Company:", error);
         res.status(500).json({ success: false, message: error.message });
     }
 };
 
-// 3. Lấy thông tin Profile 
+// 3. Lấy thông tin Profile
 export const getCompanyProfile = async (req, res) => {
     try {
-        const companyId = req.company._id; 
-
-        const company = await Company.findById(companyId).select("-password");
-        const recruiterProfile = await Recruiter.findOne({ companyId });
+        const recruiterAccount = await Recruiter.findById(req.company._id).select("-Password");
+        const congTyProfile = recruiterAccount?.CompanyID
+            ? (await Company.findById(recruiterAccount.CompanyID) || await Company.findOne({ CompanyID: recruiterAccount.CompanyID }))
+            : null;
 
         res.json({
             success: true,
             userData: {
-                ...company._doc,
-                profile: recruiterProfile || null
+                _id: recruiterAccount._id,
+                email: recruiterAccount.Email,
+                fullName: recruiterAccount.FullName,
+                companyName: congTyProfile?.Name || "",
+                verified: recruiterAccount.Verified,
+                profile: congTyProfile ? formatCompany(congTyProfile, recruiterAccount) : null
             }
         });
     } catch (error) {
@@ -103,48 +106,47 @@ export const getCompanyProfile = async (req, res) => {
     }
 };
 
-// 4. Đăng tin tuyển dụng (Post Job)
+// 4. Đăng tin tuyển dụng (TinTuyenDung)
 export const postJob = async (req, res) => {
     try {
-        const { 
-            title, description, minSalary, maxSalary, negotiable, 
-            category, level, type, experiences, time, 
-            provinceCode, district, slot, degree, deadline 
+        const {
+            title, description, minSalary, maxSalary, negotiable,
+            category, level, type, experiences, time,
+            provinceCode, district, slot, degree, deadline
         } = req.body;
-        
-        const companyId = req.company._id; 
 
-        const recruiterProfile = await Recruiter.findOne({ companyId });
-        
-        if (!recruiterProfile) {
+        const recruiterAccount = req.company;
+        const congTyProfile = recruiterAccount.CompanyID
+            ? (await Company.findById(recruiterAccount.CompanyID) || await Company.findOne({ CompanyID: recruiterAccount.CompanyID }))
+            : null;
+
+        if (!congTyProfile) {
             return res.status(404).json({ success: false, message: "Không tìm thấy hồ sơ công ty. Vui lòng cập nhật hồ sơ trước khi đăng tin." });
         }
 
         const newJob = new Job({
-            title,
-            description,
-            salary: {
-                min: minSalary || 0,
-                max: maxSalary || 0,
-                negotiable: negotiable || false
-            },
-            category,
-            level,
-            type,
-            experiences,
-            time,
-            provinceCode,
-            district,
-            slot,
-            degree,
-            deadline: deadline ? new Date(deadline) : null,
-            recruiter: recruiterProfile._id, 
-            company: companyId 
+            Title: title,
+            Description: description,
+            Salary: Number(maxSalary || minSalary || 0),
+            SalaryMin: Number(minSalary || 0),
+            SalaryMax: Number(maxSalary || 0),
+            SalaryNegotiable: Boolean(negotiable),
+            Category: category,
+            Level: level,
+            Type: type,
+            Experiences: experiences,
+            Time: time,
+            Provine: provinceCode,
+            District: district,
+            Slot: Number(slot),
+            Degree: degree,
+            Deadline: deadline ? new Date(deadline) : null,
+            CompanyID: congTyProfile._id.toString(),
+            RecruiterAccountID: recruiterAccount._id.toString(),
         });
 
         await newJob.save();
         res.status(201).json({ success: true, message: "Đăng tin tuyển dụng thành công!" });
-
     } catch (error) {
         console.error("Lỗi đăng tin:", error);
         res.status(500).json({ success: false, message: error.message });
@@ -154,11 +156,16 @@ export const postJob = async (req, res) => {
 // 5. Lấy danh sách tin tuyển dụng đã đăng của công ty
 export const getCompanyPostedJobs = async (req, res) => {
     try {
-        const companyId = req.company._id; 
-        
-        const jobs = await Job.find({ company: companyId }).sort({ createdAt: -1 });
-        
-        res.json({ success: true, jobs });
+        const recruiterAccount = req.company;
+        const jobs = await Job.find({
+            $or: [
+                { RecruiterAccountID: recruiterAccount._id.toString() },
+                { CompanyID: recruiterAccount.CompanyID },
+                { CompanyID: recruiterAccount._id.toString() },
+            ]
+        }).sort({ CreateAt: -1 });
+
+        res.json({ success: true, jobs: jobs.map((j) => formatJob(j)) });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -168,9 +175,7 @@ export const getCompanyPostedJobs = async (req, res) => {
 export const changeJobStatus = async (req, res) => {
     try {
         const { id, visible } = req.body;
-        
-        await Job.findByIdAndUpdate(id, { visible });
-        
+        await Job.findByIdAndUpdate(id, { Visible: visible });
         res.json({ success: true, message: visible ? "Đã hiện tin tuyển dụng" : "Đã ẩn tin tuyển dụng" });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -180,10 +185,8 @@ export const changeJobStatus = async (req, res) => {
 // 7. Xóa tin tuyển dụng
 export const deleteJobs = async (req, res) => {
     try {
-        const { id } = req.params; 
-        
+        const { id } = req.params;
         await Job.findByIdAndDelete(id);
-
         res.json({ success: true, message: "Đã xóa tin tuyển dụng" });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -193,48 +196,57 @@ export const deleteJobs = async (req, res) => {
 // 8. Cập nhật profile công ty
 export const updateCompanyProfile = async (req, res) => {
     try {
-        const companyId = req.company._id;
-        
-        // Nhận đúng các trường dữ liệu từ Frontend
+        const recruiterAccount = req.company;
         const { companyName, namemanage, phone, website, address, employees, description } = req.body;
-        
-        // Lấy file ảnh từ middleware multer
-        const imageFile = req.file; 
+        const imageFile = req.file;
 
-        // 1. Cập nhật tên công ty ở bảng Company chính
-        const updatedCompany = await Company.findByIdAndUpdate(companyId, {
-            companyName
-        }, { new: true });
+        const updatedRecruiter = await Recruiter.findByIdAndUpdate(
+            recruiterAccount._id,
+            { ...(namemanage && { FullName: namemanage }) },
+            { new: true }
+        ).select("-Password");
 
-        // 2. Gom dữ liệu để cập nhật vào bảng Recruiter
         const updateData = {
-            companyName,
-            namemanage,
-            phone,
-            website,
-            address,
-            employees,
-            description,
+            ...(companyName !== undefined && { Name: companyName }),
+            ...(phone !== undefined && { Phone: phone }),
+            ...(website !== undefined && { Website: website }),
+            ...(address !== undefined && { Address: address }),
+            ...(employees !== undefined && { Employees: employees }),
+            ...(description !== undefined && { Descriptin: description }),
         };
 
-        // Nếu người dùng có tải ảnh mới lên
         if (imageFile) {
-            // LƯU Ý BƯỚC 4: Chỉ lưu đường dẫn web tương đối thay vì imageFile.path (ổ C:/)
-            updateData.logo = `/uploads/${imageFile.filename}`; 
-            updateData.image = `/uploads/${imageFile.filename}`; 
+            updateData.Logo = `/uploads/${imageFile.filename}`;
+            updateData.Image = `/uploads/${imageFile.filename}`;
         }
 
-        // 3. Thực hiện lưu vào Database
-        const profile = await Recruiter.findOneAndUpdate(
-            { companyId },
-            updateData,
-            { upsert: true, new: true }
-        );
+        let congTy = null;
+        if (recruiterAccount.CompanyID) {
+            congTy = await Company.findByIdAndUpdate(
+                recruiterAccount.CompanyID,
+                updateData,
+                { new: true }
+            );
+        }
+        if (!congTy) {
+            congTy = await Company.create({
+                Name: companyName || "Công ty",
+                Email: recruiterAccount.Email,
+                ...updateData,
+            });
+            await Recruiter.findByIdAndUpdate(recruiterAccount._id, { CompanyID: congTy._id.toString() });
+        }
 
-        res.json({ 
-            success: true, 
-            message: "Cập nhật hồ sơ thành công!", 
-            userData: { ...updatedCompany._doc, profile } 
+        res.json({
+            success: true,
+            message: "Cập nhật hồ sơ thành công!",
+            userData: {
+                _id: updatedRecruiter._id,
+                email: updatedRecruiter.Email,
+                fullName: updatedRecruiter.FullName,
+                companyName: congTy.Name,
+                profile: formatCompany(congTy, updatedRecruiter)
+            }
         });
     } catch (error) {
         console.error("Lỗi cập nhật hồ sơ:", error);
@@ -242,33 +254,30 @@ export const updateCompanyProfile = async (req, res) => {
     }
 };
 
-// 9. Đổi mật khẩu tài khoản Doanh nghiệp (đã đăng nhập)
+// 9. Đổi mật khẩu tài khoản Doanh nghiệp
 export const changeCompanyPassword = async (req, res) => {
     try {
-        const companyId = req.company._id;
         const { oldPassword, newPassword } = req.body;
-
         if (!oldPassword || !newPassword) {
             return res.json({ success: false, message: "Vui lòng nhập đầy đủ mật khẩu cũ và mới!" });
         }
-
         if (newPassword.length < 6) {
             return res.json({ success: false, message: "Mật khẩu mới phải có ít nhất 6 ký tự!" });
         }
 
-        const company = await Company.findById(companyId);
-        if (!company) {
+        const recruiterAccount = await Recruiter.findById(req.company._id);
+        if (!recruiterAccount) {
             return res.status(404).json({ success: false, message: "Tài khoản không tồn tại!" });
         }
 
-        const isMatch = await bcrypt.compare(oldPassword, company.password);
+        const isMatch = await bcrypt.compare(oldPassword, recruiterAccount.Password);
         if (!isMatch) {
             return res.json({ success: false, message: "Mật khẩu hiện tại không chính xác!" });
         }
 
         const salt = await bcrypt.genSalt(10);
-        company.password = await bcrypt.hash(newPassword, salt);
-        await company.save();
+        recruiterAccount.Password = await bcrypt.hash(newPassword, salt);
+        await recruiterAccount.save();
 
         res.json({ success: true, message: "Đổi mật khẩu thành công!" });
     } catch (error) {
@@ -277,7 +286,7 @@ export const changeCompanyPassword = async (req, res) => {
     }
 };
 
-// 10. Quên mật khẩu Doanh nghiệp - Yêu cầu mã OTP
+// 10. Quên mật khẩu Doanh nghiệp
 export const forgotCompanyPassword = async (req, res) => {
     try {
         const { email } = req.body;
@@ -285,21 +294,17 @@ export const forgotCompanyPassword = async (req, res) => {
             return res.json({ success: false, message: "Vui lòng nhập email công việc!" });
         }
 
-        const company = await Company.findOne({ email: email.toLowerCase() });
-        if (!company) {
+        const recruiterAccount = await Recruiter.findOne({ Email: email.toLowerCase() });
+        if (!recruiterAccount) {
             return res.json({ success: false, message: "Email doanh nghiệp này chưa được đăng ký!" });
         }
 
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
-        company.resetOtp = otp;
-        company.resetOtpExpire = new Date(Date.now() + 15 * 60 * 1000);
-        await company.save();
+        recruiterAccount.ResetOtp = otp;
+        recruiterAccount.ResetOtpExpire = new Date(Date.now() + 15 * 60 * 1000);
+        await recruiterAccount.save();
 
-        res.json({ 
-            success: true, 
-            message: "Mã OTP đã được tạo (hiệu lực 15 phút)!", 
-            otp 
-        });
+        res.json({ success: true, message: "Mã OTP đã được tạo (hiệu lực 15 phút)!", otp });
     } catch (error) {
         console.error("Lỗi quên mật khẩu doanh nghiệp:", error);
         res.status(500).json({ success: false, message: error.message });
@@ -310,33 +315,29 @@ export const forgotCompanyPassword = async (req, res) => {
 export const resetCompanyPassword = async (req, res) => {
     try {
         const { email, otp, newPassword } = req.body;
-
         if (!email || !otp || !newPassword) {
             return res.json({ success: false, message: "Vui lòng điền đầy đủ email, mã OTP và mật khẩu mới!" });
         }
-
         if (newPassword.length < 6) {
             return res.json({ success: false, message: "Mật khẩu mới phải có ít nhất 6 ký tự!" });
         }
 
-        const company = await Company.findOne({ email: email.toLowerCase() });
-        if (!company) {
+        const recruiterAccount = await Recruiter.findOne({ Email: email.toLowerCase() });
+        if (!recruiterAccount) {
             return res.json({ success: false, message: "Không tìm thấy tài khoản doanh nghiệp!" });
         }
-
-        if (!company.resetOtp || company.resetOtp !== String(otp).trim()) {
+        if (!recruiterAccount.ResetOtp || recruiterAccount.ResetOtp !== String(otp).trim()) {
             return res.json({ success: false, message: "Mã OTP không chính xác!" });
         }
-
-        if (!company.resetOtpExpire || new Date() > new Date(company.resetOtpExpire)) {
+        if (!recruiterAccount.ResetOtpExpire || new Date() > new Date(recruiterAccount.ResetOtpExpire)) {
             return res.json({ success: false, message: "Mã OTP đã hết hạn! Vui lòng yêu cầu mã mới." });
         }
 
         const salt = await bcrypt.genSalt(10);
-        company.password = await bcrypt.hash(newPassword, salt);
-        company.resetOtp = null;
-        company.resetOtpExpire = null;
-        await company.save();
+        recruiterAccount.Password = await bcrypt.hash(newPassword, salt);
+        recruiterAccount.ResetOtp = null;
+        recruiterAccount.ResetOtpExpire = null;
+        await recruiterAccount.save();
 
         res.json({ success: true, message: "Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay." });
     } catch (error) {

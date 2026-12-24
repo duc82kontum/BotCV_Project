@@ -1,37 +1,19 @@
 import mongoose from "mongoose";
 
-const ApplySchema = new mongoose.Schema({
-    userId: { 
-        type: mongoose.Schema.Types.ObjectId, 
-        ref: "User", 
-        required: true 
-    },
-    jobId: { 
-        type: mongoose.Schema.Types.ObjectId, 
-        ref: "Job", 
-        required: true 
-    },
-    // Tham chiếu đến model "Company" để khớp với logic trong authMiddleware.js
-    companyId: { 
-        type: mongoose.Schema.Types.ObjectId, 
-        ref: "Company", 
-        required: true 
-    },
-    userCvUrl: { 
-        type: String, 
-        required: true 
-    }, // Đường dẫn file CV ứng viên đã tải lên
-    
-    // Sử dụng một trường status duy nhất cho các trạng thái: 
-    // "Đang chờ duyệt", "Đã xem", "Chờ phỏng vấn", "Từ chối"
-    status: {
-        type: String,
-        default: "Đang chờ duyệt"
-    }
-}, { 
-    timestamps: true // Tự động tạo và cập nhật createdAt, updatedAt
-});
+const ApplySchema = new mongoose.Schema(
+  {
+    UserId: { type: String, required: true },
+    CompanyId: { type: String, required: true },
+    JobId: { type: String, required: true },
+    Status: { type: String, default: "Đang chờ duyệt" },
+    Date: { type: Number, default: () => Date.now() },
+    userName: { type: String, default: "" },
+    userPhone: { type: String, default: "" },
+    userAddress: { type: String, default: "" },
+    userCV: { type: String, default: "" },
+  },
+  { timestamps: true }
+);
 
-const Apply = mongoose.models.Apply || mongoose.model("Apply", ApplySchema);
-
+const Apply = mongoose.models.Apply || mongoose.model("Apply", ApplySchema, "UngTuyen");
 export default Apply;
